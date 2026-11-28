@@ -51,10 +51,10 @@ case "$app_configs_visibility" in
   *) echo "[WARN] Invalid app config visibility; hiding from agent guidance." >&2; app_configs_visibility=hidden_from_guidance ;;
 esac
 
-# The Developer image mounts /app_configs RO regardless of this preference.
+# Public App config directories remain mounted at /app_configs RO regardless of this preference.
 # Hiding path guidance is NOT an access-control boundary; only installation of
 # an image without the Supervisor mount actually revokes the privilege.
-echo "[WARN] Developer public App config mount /app_configs is always RO mounted; app_configs_visibility only affects Codex guidance." >&2
+echo "[WARN] Public App config mount /app_configs is always RO mounted; app_configs_visibility only affects Codex guidance." >&2
 
 case "$addons_access" in
   read_only|read_write) ;;
