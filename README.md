@@ -8,6 +8,10 @@ Run OpenAI Codex from the Home Assistant sidebar with a maintained, image-pinned
 
 This repository publishes one Home Assistant App: **Codex**. It provides a browser terminal inside Home Assistant, starts in the Home Assistant configuration directory, and can connect Codex to Home Assistant and additional services through MCP.
 
+## Stable 0.5.4 — private workspace protection
+
+Startup grants now preserve owner-private directories and descendants, including direct targets and symlinks. No automatic repair of existing permissions; use a deliberately shared workspace for Codex access. See [private workspace acceptance](docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).
+
 ## Stable 0.5.3 — Lovelace resource MCP and direct uploads
 
 Stable 0.5.3 adds a dedicated **Lovelace resource-management MCP** alongside the existing Home Assistant MCP. With `enable_mcp: true` (the default), Codex can list local dashboard resources, preview and confirm registration/update or deletion, verify the result and explicitly roll back targeted resource metadata. This is particularly useful for deploying custom dashboard JavaScript cards without editing Home Assistant's internal storage or restarting Core.
