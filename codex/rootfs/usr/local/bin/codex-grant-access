@@ -41,7 +41,7 @@ while :; do
     echo "[WARN] Invalid workspace mode; skipping grant: $target" >&2
     exit 0
   fi
-  if [[ "$path_mode" =~ ^[0-7]*00$ ]]; then
+  if (( (8#$path_mode & 077) == 0 )); then
     echo "[INFO] Skipping owner-private path: $check_path" >&2
     exit 0
   fi

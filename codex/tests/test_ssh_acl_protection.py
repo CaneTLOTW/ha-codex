@@ -169,12 +169,17 @@ class GrantAccessTests(unittest.TestCase):
         self.workspace.chmod(0o700)
         before = self.protected_snapshot()
         normal_before = mode(self.normal)
-        for fallback in (False, True):
-            self.invoke(self.workspace, fallback=fallback)
-            self.invoke(self.normal, fallback=fallback)
-            self.assertEqual(mode(self.workspace), 0o700)
-            self.assertEqual(mode(self.normal), normal_before)
-            self.assertEqual(self.protected_snapshot(), before)
+        for root_mode in (0o700, 0o000):
+            self.workspace.chmod(root_mode)
+            for fallback in (False, True):
+                self.invoke(self.workspace, fallback=fallback)
+                self.assertEqual(mode(self.workspace), root_mode)
+                # An unprivileged test process cannot traverse a mode-000 root.
+                if root_mode == 0o700 or os.geteuid() == 0:
+                    self.invoke(self.normal, fallback=fallback)
+                    self.assertEqual(mode(self.normal), normal_before)
+                    self.assertEqual(self.protected_snapshot(), before)
+            self.workspace.chmod(0o700)
 
     def test_real_chmod_fallback_keeps_private_modes(self):
         self.invoke(self.workspace, fallback=True)
