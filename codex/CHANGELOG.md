@@ -5,6 +5,7 @@ All notable changes to this project will be documented in this file.
 ## [0.5.4] - 2026-11-28
 
 ### Security / fix
+- Prevent inherited ACL masks from activating execute permission on non-executable regular files during access grants; explicitly constrain their mask to rw-. Regression fixture reproduces the 0644 to 0674 Developer finding and verifies 0664 under ACL and chmod fallback.
 - Preserve owner-private directory trees during startup access grants in both real ACL and chmod fallback, including direct descendant targets and resolved symlinks. Ordinary shared workspaces retain existing access behavior; no automatic widening of 0700 roots.
 - Do not repair already changed permissions automatically. Restore only explicitly approved exact paths after all old Codex instances capable of granting access are inactive or updated. Existing private workspaces may no longer be accessible to the unprivileged Codex user; configure a deliberately shared workspace instead of weakening private paths.
 - This is a preventive fix, not proof of the live JANUS regression actor. See #65/#66 and the private-workspace acceptance checklist. No Core restart is needed.
