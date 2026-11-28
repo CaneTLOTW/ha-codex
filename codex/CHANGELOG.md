@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.4-dev.2] - 2026-11-28
+
+### Fixed
+- Explicitly constrain the ACL mask of non-executable regular files to rw-, preventing inherited masked execute rights from becoming effective. Private workspace protection is unchanged.
+- Real inherited default ACL regression fixture covers both ACL and chmod paths and repeated grants; preserves executable scripts.
+- dev.1 private-tree runtime tests PASS; ordinary ACL mode 0674 finding blocks Stable until dev.2 retest. See #65 and the [acceptance checklist](../docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).
+
 ## [0.5.4-dev.1] - 2026-11-28
 
 ### Security and channel alignment

@@ -135,6 +135,31 @@ class GrantAccessTests(unittest.TestCase):
             self.assertNotIn("default:", self.acl(self.workspace))
             self.assertNotIn("default:", self.acl(self.storage))
 
+    def test_inherited_acl_does_not_activate_masked_execute(self):
+        self.require_acls()
+        inherited = self.workspace / "inherited"
+        inherited.mkdir(mode=0o755)
+        subprocess.run(["setfacl", "-m",
+                        "d:u::rwx,d:g::r-x,d:g:root:rwx,d:m::rwx,d:o::r-x",
+                        str(inherited)], check=True)
+        ordinary = inherited / "ordinary.txt"
+        ordinary.write_text("inherited ACL fixture")
+        ordinary.chmod(0o644)
+        self.assertEqual(mode(ordinary), 0o644)
+        self.assertIn("group::r-x", self.acl(ordinary))
+        self.assertIn("mask::r--", self.acl(ordinary))
+        for fallback in (False, True):
+            ordinary.unlink()
+            ordinary.write_text("fresh inherited ACL fixture")
+            ordinary.chmod(0o644)
+            for _ in range(2):
+                self.invoke(self.workspace, fallback=fallback)
+                self.assertEqual(mode(ordinary), 0o664)
+                self.assertIn("mask::rw-", self.acl(ordinary))
+                self.assertEqual(mode(self.script) & 0o111, 0o111)
+                if not fallback:
+                    self.assertIn("group:root:rw-", self.acl(ordinary))
+
     def test_chmod_fallback_uses_same_exclusions(self):
         before = self.protected_snapshot()
         for _ in range(2):
