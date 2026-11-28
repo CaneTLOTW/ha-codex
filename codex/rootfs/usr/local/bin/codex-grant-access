@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Grant workspace access without touching SSH material or other private files.
+# Grant workspace access without touching SSH material or owner-private trees.
 # Do not follow symlinks. This deliberately does not install default ACLs:
 # they could be inherited by SSH keys created after the app starts.
 set -euo pipefail
@@ -9,7 +9,10 @@ target="${1:?usage: codex-grant-access PATH}"
 
 # Resolve the requested workspace itself. A working_directory symlink that
 # points inside .ssh must not bypass the exclusion.
-target="$(realpath -e -- "$target")"
+if ! target="$(realpath -e -- "$target")"; then
+  echo "[WARN] Cannot resolve workspace path; skipping grant" >&2
+  exit 0
+fi
 
 case "/${target#/}/" in
   */.ssh/*|*/.gnupg/*|*/.aws/*|*/.kube/*)
@@ -25,11 +28,26 @@ case "${target##*/}" in
     ;;
 esac
 
-# An owner-private file or directory must retain its access boundary.
-if [[ -f "$target" || -d "$target" ]] && [[ $(stat -c '%a' -- "$target") =~ ^[0-7]*00$ ]]; then
-  echo "[INFO] Skipping owner-private path: $target" >&2
-  exit 0
-fi
+# Check the resolved target AND its directory ancestors. A direct request
+# below a private tree (including through a symlink) must not bypass pruning.
+# Failure to inspect a mode is not permission to widen access.
+check_path="$target"
+while :; do
+  if ! path_mode="$(stat -c '%a' -- "$check_path")"; then
+    echo "[WARN] Cannot inspect workspace ancestry; skipping grant: $target" >&2
+    exit 0
+  fi
+  if [[ ! "$path_mode" =~ ^[0-7]{1,4}$ ]]; then
+    echo "[WARN] Invalid workspace mode; skipping grant: $target" >&2
+    exit 0
+  fi
+  if [[ "$path_mode" =~ ^[0-7]*00$ ]]; then
+    echo "[INFO] Skipping owner-private path: $check_path" >&2
+    exit 0
+  fi
+  [[ "$check_path" == / ]] && break
+  check_path="$(dirname -- "$check_path")"
+done
 
 # The expression is intentionally repeated verbatim for both ACL and chmod.
 # -prune prevents descending into protected directories; symlinks are never

@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.4] - 2026-11-28
+
+### Security / fix
+- Preserve owner-private directory trees during startup access grants in both real ACL and chmod fallback, including direct descendant targets and resolved symlinks. Ordinary shared workspaces retain existing access behavior; no automatic widening of 0700 roots.
+- Do not repair already changed permissions automatically. Restore only explicitly approved exact paths after all old Codex instances capable of granting access are inactive or updated. Existing private workspaces may no longer be accessible to the unprivileged Codex user; configure a deliberately shared workspace instead of weakening private paths.
+- This is a preventive fix, not proof of the live JANUS regression actor. See #65/#66 and the private-workspace acceptance checklist. No Core restart is needed.
+
 ## [0.5.3] - 2026-11-28
 
 ### Added
