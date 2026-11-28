@@ -11,7 +11,7 @@ Codex runs the OpenAI Codex CLI inside a Home Assistant App and exposes it throu
 
 The App keeps Codex authentication and user configuration under `/data/codex-home` so they survive App restarts and image updates.
 
-## Deployment 0.5.4-dev.1 — private workspace protection
+## Deployment 0.5.4-dev.2 — private workspace protection
 
 This channel tracks the Stable 0.5.4 candidate, with Codex CLI 0.172.0. Existing Deployment identity and manual boot remain. Private workspace grants no longer widen owner-private directories. See [acceptance checklist](../docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).
 

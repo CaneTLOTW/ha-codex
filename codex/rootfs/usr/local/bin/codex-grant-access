@@ -60,10 +60,12 @@ access_find() {
     \( -type f \( -name 'id_*' -o -name identity -o -name '*.pem' -o -name '*.key' -o -name '*.p12' -o -name '*.pfx' -o -name '*.ppk' -o ! -perm /077 \) \)
   )
   if [[ "$mode" == acl ]]; then
+    # Explicitly limit the ACL mask on non-executable files: automatic mask
+    # recalculation can activate inherited, previously masked execute bits.
     find -P "$target" -xdev \( "${protected[@]}" \) -prune -o \
       -type d -exec setfacl -m g:root:rwx -- {} + -o \
       -type f -perm /111 -exec setfacl -m g:root:rwx -- {} + -o \
-      -type f -exec setfacl -m g:root:rw- -- {} +
+      -type f -exec setfacl -m g:root:rw-,m::rw- -- {} +
   else
     find -P "$target" -xdev \( "${protected[@]}" \) -prune -o \
       \( -type d -o -type f \) -exec chmod g+rwX -- {} +
