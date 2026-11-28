@@ -39,6 +39,16 @@ class GrantAccessTests(unittest.TestCase):
         self.nested.mkdir()
         (self.nested / "inside.txt").write_text("protected")
 
+        self.private_tree = self.workspace / "janus-private"
+        self.private_tree.mkdir(mode=0o700)
+        self.private_tree.chmod(0o700)
+        self.private_child = self.private_tree / "nested"
+        self.private_child.mkdir(mode=0o755)
+        self.private_child.chmod(0o755)
+        self.private_payload = self.private_child / "manifest.json"
+        self.private_payload.write_text("private fixture")
+        self.private_payload.chmod(0o644)
+
         self.private = self.workspace / "private0600"
         self.private.write_text("owner-private")
         self.private.chmod(0o600)
@@ -93,7 +103,8 @@ class GrantAccessTests(unittest.TestCase):
 
     def protected_snapshot(self):
         paths = [self.ssh, self.nested, self.key, self.nested / "inside.txt",
-                 self.private, *self.outside]
+                 self.private, self.private_tree, self.private_child,
+                 self.private_payload, *self.outside]
         result = {str(path): (mode(path), path.stat().st_uid, path.stat().st_gid)
                   for path in paths}
         if shutil.which("getfacl"):
@@ -136,6 +147,12 @@ class GrantAccessTests(unittest.TestCase):
             self.invoke(target)
             self.invoke(target, fallback=True)
             self.assertEqual(self.protected_snapshot(), before)
+
+    def test_direct_private_directory_target_is_skipped(self):
+        before = self.protected_snapshot()
+        self.invoke(self.private_tree)
+        self.invoke(self.private_tree, fallback=True)
+        self.assertEqual(self.protected_snapshot(), before)
 
     def test_real_chmod_fallback_keeps_private_modes(self):
         self.invoke(self.workspace, fallback=True)

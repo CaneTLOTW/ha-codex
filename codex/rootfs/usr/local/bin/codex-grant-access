@@ -25,9 +25,9 @@ case "${target##*/}" in
     ;;
 esac
 
-# A 0600/0700 file is owner-private. Never make it group-writable.
-if [[ -f "$target" ]] && [[ $(stat -c '%a' -- "$target") =~ ^[0-7]*00$ ]]; then
-  echo "[INFO] Skipping owner-private file: $target" >&2
+# An owner-private file or directory must retain its access boundary.
+if [[ -f "$target" || -d "$target" ]] && [[ $(stat -c '%a' -- "$target") =~ ^[0-7]*00$ ]]; then
+  echo "[INFO] Skipping owner-private path: $target" >&2
   exit 0
 fi
 
@@ -37,7 +37,7 @@ fi
 access_find() {
   local mode="$1"
   local -a protected=(
-    \( -type d \( -name .ssh -o -name .gnupg -o -name .aws -o -name .kube \) \)
+    \( -type d \( -name .ssh -o -name .gnupg -o -name .aws -o -name .kube -o ! -perm /077 \) \)
     -o
     \( -type f \( -name 'id_*' -o -name identity -o -name '*.pem' -o -name '*.key' -o -name '*.p12' -o -name '*.pfx' -o -name '*.ppk' -o ! -perm /077 \) \)
   )
