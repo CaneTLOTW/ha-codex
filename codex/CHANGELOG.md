@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.4-dev.1] - 2026-11-28
+
+### Security and channel alignment
+- Same private workspace grant helper and regression tests as Stable 0.5.4 candidate; protect private ancestors, descendants and resolved symlinks in ACL and chmod paths. Already widened permissions are not repaired automatically.
+- Align bundled Codex CLI to 0.172.0 and current documentation/translations; preserve Deployment identity, experimental stage, manual boot, existing options/state, and separate image tags. No new HA privileges.
+- See [private workspace acceptance](../docs/PRIVATE_WORKSPACE_ACCEPTANCE.md). Stable promotion awaits Developer runtime acceptance.
+
 ## [0.5.0-dev.13] - 2026-11-28
 
 ### Security candidate — deployment validation

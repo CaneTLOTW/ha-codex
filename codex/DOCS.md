@@ -2,10 +2,6 @@
 
 Codex runs the OpenAI Codex CLI inside a Home Assistant App and exposes it through Home Assistant ingress.
 
-For HA 2026.11, the built-in Marketplace (formerly HACS) is **not** the Supervisor App Store for this container App. Install/upgrade **Codex Deployment** from the `#deployment` app repository and do not change the Stable Codex installation during runtime acceptance.
-
-Further guidance: [project workflow](../docs/AGENT_WORKFLOW.md), [model choice](../docs/MODELS.md), [dependency lifecycle](../docs/DEPENDENCY_POLICY.md), and [external storage](../docs/EXTERNAL_STORAGE_ACCESS.md).
-
 ## First start
 
 1. Start the App.
@@ -14,6 +10,38 @@ Further guidance: [project workflow](../docs/AGENT_WORKFLOW.md), [model choice](
 4. Use `/homeassistant` as the Home Assistant configuration directory.
 
 The App keeps Codex authentication and user configuration under `/data/codex-home` so they survive App restarts and image updates.
+
+## Deployment 0.5.4-dev.1 — private workspace protection
+
+This channel tracks the Stable 0.5.4 candidate, with Codex CLI 0.172.0. Existing Deployment identity and manual boot remain. Private workspace grants no longer widen owner-private directories. See [acceptance checklist](../docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).
+
+## Features introduced in Stable 0.5.3
+
+The 0.5.3 feature set adds a dedicated **Lovelace resource-management MCP** alongside the existing Home Assistant MCP. With `enable_mcp: true` (the default), Codex can list local dashboard resources, preview and confirm registration/update or deletion, verify the result and explicitly roll back targeted resource metadata. This is particularly useful for deploying custom dashboard JavaScript cards without editing Home Assistant's internal storage or restarting Core.
+
+The four tools are `ha_config_list_dashboard_resources`, `ha_config_set_dashboard_resource`, `ha_config_delete_dashboard_resource` and `ha_config_rollback_dashboard_resource`. Assets must already be installed under `/homeassistant/www`; registrations use release and SHA-256 versioning, preserve existing resource IDs on update, reject duplicate paths and protect HACS/community resources from mutation. Changes require a same-session, single-use preview confirmation within 120 seconds and explicit operator approval. Targeted backups are private; restoring deleted metadata can allocate a new ID, and restoring old asset bytes is a separate step.
+
+**Safety boundary:** the Supervisor token stays outside the interactive shell, and the helper cannot guarantee atomic changes across independent HA clients. Pause other resource writers (including the other Codex App), keep the asset unchanged during the operation, and stop on uncertain results or conflicts; never automatically retry or compensate.
+
+Read [the resource deployment guide](docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) before making changes. Codex CLI 0.172.0 is retained.
+
+## Terminal stability and persistence
+
+The terminal uses the same `--no-daemon` launcher at initial startup and after a manual `codex` or `codex resume` following Ctrl+C. Existing session history under `/data/codex-home` is preserved; SQLite scratch files use a private writable directory within the user state home.
+
+If the Home Assistant sidebar briefly disconnects, the terminal retries its WebSocket automatically. With `session_persistence: true`, the existing tmux session should remain available after reconnecting. This option preserves the session; it does not prevent transport interruptions.
+
+The optional `remote_control_enabled` setting starts the separate native Remote Control app-server and is **OFF by default**. Enabling it requires intentional configuration and independent device-pairing acceptance. It is not needed for the browser terminal.
+
+For Home Assistant 2026.11, install this container App from **Settings → Apps → App Store**, not the integrated HACS Marketplace.
+
+## Screenshots and uploads without leaving Codex (since 0.5.1)
+
+**Screenshot Copy & Paste is the most important change:** Capture a screenshot on Windows with Win+Shift+S, click the running Codex prompt, press Ctrl+V and see an image attachment such as `[Image #1]`. Codex can inspect its real contents. The existing authenticated HA Ingress WebSocket handles the PNG upload; no terminal exit, no shell command, no manually saved screenshot, no new port. **Normal text paste is unchanged.** PNG maximum: 10 MiB.
+
+**Desktop:** A slim, collapsible dock under Codex provides image, file and folder selection and drag-and-drop. **iPhone:** the **📎 paperclip** in the existing 2×8 mobile keyboard opens the native Photos/Camera/Files chooser immediately with one tap—no additional drawer. Each file is limited to 10 MiB, with 24 files maximum per selection. Uploads are stored in private persistent App state and are **not automatically deleted**. Non-image files are inserted as paths, so ask Codex to open/read them.
+
+The `clipboard_image_paste` and `direct_file_upload` options are enabled by default. The older `trzsz` shell file transfer remains available but disabled by default. Save new settings and restart Codex after changing a switch.
 
 ## Mounted paths
 
@@ -24,11 +52,12 @@ The App keeps Codex authentication and user configuration under `/data/codex-hom
 | `/media` | read-write | Home Assistant media |
 | `/ssl` | read-only | Home Assistant SSL files |
 | `/backup` | read-only | Home Assistant backups |
-| `/addons` | read-only by default; optional read-write | Local Home Assistant App source trees |
+| `/addons` | Supervisor RW; Codex launch/sandbox default read-only | Local App sources |
+| `/app_configs` | read-only static mount | Public configurations from other Home Assistant Apps |
 
 Inside this App, `/homeassistant` corresponds to the Home Assistant Core `/config` directory.
 
-The `/addons` mount has host-level read-write access. The `addons_access` option defaults to `read_only` for the Codex runtime; `read_write` explicitly enables modifying local App sources. A session with write access can modify **any** local App source. See `docs/ADDONS_ACCESS.md` for the runtime boundary and its limitations. The separate `all_addon_configs` mapping is not enabled.
+Security note: `/app_configs` is a read-only Supervisor mount of other Apps' **public** configuration directories. `app_configs_visibility` controls whether guidance is shown to Codex, but it does **not** revoke this filesystem access. Review the extra visibility before upgrading.
 
 ## Included command-line tools
 
@@ -49,9 +78,9 @@ The image contains an SSH client, **not an SSH server**. It does not expose a se
 
 ### Home Assistant MCP
 
-`enable_mcp` controls the bundled `homeassistant` MCP server. When enabled, Codex can use the managed MCP helper to query Home Assistant and call services.
+`enable_mcp` controls the bundled `homeassistant` and `ha_lovelace_resources` MCP servers. When enabled, Codex can use the managed MCP helper to query Home Assistant and call services.
 
-Disabling `enable_mcp` removes only the App-managed `homeassistant` MCP entry. Unrelated user MCP configuration is preserved.
+Disabling `enable_mcp` removes the App-managed entries. Unrelated user MCP configuration is preserved; previous same-name resource-server configuration is restored where recorded.
 
 When enabled, the App also registers the isolated `ha_lovelace_resources` MCP server. It uses the same protected Supervisor-token helper but exposes only Lovelace resource CRUD and rollback operations. The token is not written to Codex config or MCP output. See [LOVELACE_RESOURCE_DEPLOYMENTS.md](docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) for the mandatory workflow for locally hosted custom cards.
 
@@ -69,7 +98,7 @@ mcp_servers:
 Rules:
 
 - `name` must be unique.
-- `homeassistant` is reserved for the bundled server.
+- `homeassistant` is reserved; avoid `ha_lovelace_resources`, the other App-managed server.
 - `url` must start with `http://` or `https://`.
 - `bearer_token` is optional.
 
@@ -133,7 +162,7 @@ Desktop and mobile deliberately use different interaction paths. A narrow deskto
 
 ```text
 Enter  ←    ↓     ↑     →      Sel   PgUp  Kbd↑
-Esc    Tab  Ctrl  Alt   Shift  ⇪     PgDn  Kbd↓
+Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
 ```
 
 | Control | What it does |
@@ -145,7 +174,7 @@ Esc    Tab  Ctrl  Alt   Shift  ⇪     PgDn  Kbd↓
 | `Esc` | Sends Escape. |
 | `Tab` | Sends Tab. |
 | `Ctrl` / `Alt` / `Shift` | One-shot modifiers for the next eligible key. |
-| `⇪` | Persistent Shift Lock; tap again to release. |
+| `📎` | Opens native iOS Photos/Camera/Files selection directly, replacing the old Caps Lock key. |
 | `Kbd↑` | Focuses terminal input and opens the iOS software keyboard. |
 | `Kbd↓` | Hides the software keyboard and returns the terminal to its normal full-height layout. |
 | Vertical swipe | Available with `Sel` off. History navigation is gesture/step based: the terminal updates after the finger movement instead of tracking it continuously like native live scrolling. |
@@ -192,7 +221,7 @@ A matching App slug does not guarantee that two Home Assistant repositories shar
 
 ### MCP is still present after disabling it
 
-Restart the App after saving `enable_mcp: false`. The App removes its managed `homeassistant` MCP entry during configuration merge.
+Restart the App after saving `enable_mcp: false`. The App removes both managed bundled MCP entries during configuration merge while preserving unrelated settings.
 
 ### Additional MCP server is missing
 
@@ -221,12 +250,3 @@ Current versions should automatically shorten/refit the terminal while the softw
 ### Android mobile behavior
 
 Android is still a requested test target. The generic toolbar/paging path should be tested now; the current native `Sel` path is Apple-only. Report results in [issue #6](https://github.com/CaneTLOTW/ha-codex/issues/6).
-
-
-## Codex Remote Control (optional, Deployment preview)
-
-The App Configuration tab provides **Enable Remote Control**, disabled by default. Save the setting and restart **Codex Deployment** for changes to take effect; switching it does not hot-reload a running service.
-
-When enabled, the App starts the official Codex Remote Control app-server on a **Unix-domain control socket**, as the existing unprivileged Codex user with the same persistent login/home as the web terminal. No additional TCP port or custom remote-control protocol is used. In the terminal, manually use the official Codex pairing command (`codex remote-control pair`) and complete pairing in the supported ChatGPT iOS app. Do not share pairing codes through logs or screenshots.
-
-The service starts and stops with the Home Assistant App, independently of ttyd and tmux. A failed service is retried only a limited number of times; after repeated failures the terminal remains available and the App logs the error. An existing working terminal must not be treated as proof of a successful remote session. HAOS process behavior and actual iOS pairing still require manual runtime acceptance. See Issue #24.
