@@ -262,3 +262,9 @@ Bug fixes and focused improvements are welcome. Contributions from the original 
 ## License
 
 MIT License
+
+
+## Current user guides
+
+- [Lovelace MCP quick start and examples](docs/LOVELACE_MCP_QUICKSTART.md)
+- [Browser upload acceptance checklist](docs/BROWSER_UPLOAD_ACCEPTANCE.md)
