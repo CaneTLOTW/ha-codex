@@ -1,6 +1,6 @@
 # HA-Codex adoption statistics
 
-Collected (UTC): 2026-11-30T19:44:37.795160+00:00
+Collected (UTC): 2026-12-02T03:37:22.734456+00:00
 
 **Registry download events, not unique users or installations.** Stable and Developer share packages.
 
