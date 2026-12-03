@@ -1,14 +1,14 @@
 # HA-Codex adoption statistics
 
-Collected (UTC): 2026-12-02T03:37:22.734456+00:00
+Collected (UTC): 2026-12-03T08:18:36.535116+00:00
 
 **Registry download events, not unique users or installations.** Stable and Developer share packages.
 
 | Package | Total | 7-day change | 30-day change | 90-day change |
 |---|---:|---:|---:|---:|
-| ha-codex | 3,107 | unavailable | unavailable | unavailable |
-| amd64-ha-codex | 2,499 | unavailable | unavailable | unavailable |
-| aarch64-ha-codex | 1,554 | unavailable | unavailable | unavailable |
+| ha-codex | 3,132 | unavailable | unavailable | unavailable |
+| amd64-ha-codex | 2,514 | unavailable | unavailable | unavailable |
+| aarch64-ha-codex | 1,569 | unavailable | unavailable | unavailable |
 
 Architecture packages are shown separately; never sum them with the multiarch package.
 
@@ -16,9 +16,10 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 
 | Package | Channel | Version tags | Downloads |
 |---|---|---|---:|
+| ha-codex | Stable | 0.5.5 | 10 |
 | ha-codex | Developer | 0.5.4-dev.2 | 3 |
 | ha-codex | Developer | 0.5.4-dev.1 | 3 |
-| ha-codex | Stable | 0.5.4 | 48 |
+| ha-codex | Stable | 0.5.4 | 50 |
 | ha-codex | Stable | 0.5.3 | 12 |
 | ha-codex | Stable | 0.5.2 | 48 |
 | ha-codex | Stable | 0.5.1 | 17 |
@@ -65,10 +66,10 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 | ha-codex | Stable | 0.4.12 | 17 |
 | ha-codex | Stable | 0.4.11 | 32 |
 | ha-codex | Developer | 0.4.10-dev.2 | 6 |
-| ha-codex | Stable | 0.4.10 | 14 |
+| amd64-ha-codex | Stable | 0.5.5 | 2 |
 | amd64-ha-codex | Developer | 0.5.4-dev.2 | 2 |
 | amd64-ha-codex | Developer | 0.5.4-dev.1 | 2 |
-| amd64-ha-codex | Stable | 0.5.4 | 2 |
+| amd64-ha-codex | Stable | 0.5.4 | 5 |
 | amd64-ha-codex | Stable | 0.5.3 | 11 |
 | amd64-ha-codex | Stable | 0.5.2 | 13 |
 | amd64-ha-codex | Stable | 0.5.1 | 6 |
@@ -115,10 +116,10 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 | amd64-ha-codex | Stable | 0.4.12 | 10 |
 | amd64-ha-codex | Stable | 0.4.11 | 9 |
 | amd64-ha-codex | Developer | 0.4.10-dev.2 | 4 |
-| amd64-ha-codex | Stable | 0.4.10 | 9 |
+| aarch64-ha-codex | Stable | 0.5.5 | 2 |
 | aarch64-ha-codex | Developer | 0.5.4-dev.2 | 2 |
 | aarch64-ha-codex | Developer | 0.5.4-dev.1 | 2 |
-| aarch64-ha-codex | Stable | 0.5.4 | 2 |
+| aarch64-ha-codex | Stable | 0.5.4 | 5 |
 | aarch64-ha-codex | Stable | 0.5.3 | 11 |
 | aarch64-ha-codex | Stable | 0.5.2 | 11 |
 | aarch64-ha-codex | Stable | 0.5.1 | 5 |
@@ -165,7 +166,6 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 | aarch64-ha-codex | Stable | 0.4.12 | 6 |
 | aarch64-ha-codex | Stable | 0.4.11 | 5 |
 | aarch64-ha-codex | Developer | 0.4.10-dev.2 | 2 |
-| aarch64-ha-codex | Stable | 0.4.10 | 5 |
 
 ## Repository
 
