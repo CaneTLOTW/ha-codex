@@ -4,9 +4,9 @@ Codex App puts the OpenAI Codex CLI inside Home Assistant so you can inspect, ed
 
 For the Home Assistant App documentation shown in the App UI, see [DOCS.md](DOCS.md).
 
-## Deployment 0.5.4-dev.2 — private workspace protection
+## Deployment 0.5.6-dev.1 — private workspace protection
 
-This channel tracks the Stable 0.5.4 candidate, with Codex CLI 0.172.0. Existing Deployment identity and manual boot remain. Private workspace grants no longer widen owner-private directories. See [acceptance checklist](../docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).
+This channel tracks the Stable 0.5.6 baseline, with Codex CLI 0.174.0. Existing Deployment identity and manual boot remain. Private workspace grants no longer widen owner-private directories. See [acceptance checklist](../docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).
 
 ## Features introduced in Stable 0.5.3
 

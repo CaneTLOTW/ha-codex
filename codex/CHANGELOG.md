@@ -2,6 +2,22 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.5.6-dev.1] - 2026-12-05
+
+### Channel reconciliation
+- Merge the Stable 0.5.6 source baseline (Codex CLI 0.174.0) into Deployment, preserving its App identity, manual boot, experimental stage, acceptance evidence and prior history. No terminal behavior or permission changes.
+- Align Developer regression version assertions and documentation; validate and publish independently before runtime acceptance.
+
+## [0.5.6] - 2026-12-04
+
+### Changed
+- Update bundled OpenAI Codex CLI to 0.174.0.
+
+## [0.5.5] - 2026-12-03
+
+### Changed
+- Update bundled OpenAI Codex CLI to 0.173.0.
+
 ## [0.5.4-dev.2] - 2026-11-28
 
 ### Fixed
