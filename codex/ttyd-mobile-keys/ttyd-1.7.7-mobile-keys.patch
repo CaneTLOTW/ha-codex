@@ -2,7 +2,7 @@ diff --git a/html/src/components/terminal/index.tsx b/html/src/components/termin
 index b42bf15..4647c7f 100644
 --- a/html/src/components/terminal/index.tsx
 +++ b/html/src/components/terminal/index.tsx
-@@ -11,30 +11,188 @@ interface Props extends XtermOptions {
+@@ -11,30 +11,189 @@ interface Props extends XtermOptions {
  
  interface State {
      modal: boolean;
@@ -54,7 +54,9 @@ index b42bf15..4647c7f 100644
      private container: HTMLElement;
      private xterm: Xterm;
 +    private host: HTMLElement;
-+    private touchStartY?: number;
++    private touchLast?: { x: number; y: number };
++    private touchPendingY = 0;
++    private touchAxis?: 'vertical' | 'horizontal';
 +    private keyboardViewport?: VisualViewport;
 +    private keyboardBaseViewportHeight = 0;
 +    private keyboardBaseHostHeight = 0;
@@ -81,8 +83,7 @@ index b42bf15..4647c7f 100644
          await this.xterm.refreshToken();
          this.xterm.open(this.container);
 +        if (this.touchControls) {
-+            const selectionMode = this.xterm.toggleNativeSelection();
-+            this.setState({ selectionMode });
++            // Normal touch scrolling is the default; native selection remains explicit via Sel.
 +            this.installKeyboardAvoidance();
 +        }
          this.xterm.connect();
@@ -194,7 +195,7 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +203,280 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +204,301 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
@@ -370,7 +371,7 @@ index b42bf15..4647c7f 100644
 +
 +    private toggleSelectionMode() {
 +        const selectionMode = this.xterm.toggleNativeSelection();
-+        this.touchStartY = undefined;
++        this.cancelTouchScroll();
 +        this.setState({ selectionMode, ctrl: false, alt: false, shift: false });
 +    }
 +
@@ -402,33 +403,54 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private startTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (event.touches.length === 1) this.touchStartY = event.touches[0].clientY;
++        this.cancelTouchScroll();
++        if (this.state.selectionMode || event.touches.length !== 1) return;
++        const touch = event.touches[0];
++        this.touchLast = { x: touch.clientX, y: touch.clientY };
 +    }
 +
 +    @bind
 +    private continueTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (this.touchStartY !== undefined && event.touches.length === 1) event.preventDefault();
++        if (this.state.selectionMode || event.touches.length !== 1) {
++            this.cancelTouchScroll();
++            return;
++        }
++        if (!this.touchLast) return;
++        const touch = event.touches[0];
++        const dy = this.touchLast.y - touch.clientY;
++        const dx = this.touchLast.x - touch.clientX;
++        // xterm may already own the native viewport gesture. Never scroll twice.
++        if (event.defaultPrevented) {
++            this.touchLast = { x: touch.clientX, y: touch.clientY };
++            this.touchPendingY = 0;
++            return;
++        }
++        if (!this.touchAxis) {
++            if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
++            this.touchAxis = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
++        }
++        this.touchLast = { x: touch.clientX, y: touch.clientY };
++        if (this.touchAxis !== 'vertical' || !event.cancelable) return;
++        this.touchPendingY += dy;
++        const step = this.xterm.touchRowHeight();
++        const lines = Math.trunc(this.touchPendingY / step);
++        if (!lines) return;
++        this.touchPendingY -= lines * step;
++        // Bound mouse reports per move; do not generate any terminal input keys.
++        const bounded = Math.max(-12, Math.min(12, lines));
++        if (this.xterm.scrollTouchRows(bounded, touch.clientX, touch.clientY)) event.preventDefault();
 +    }
 +
 +    @bind
-+    private finishTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (this.touchStartY === undefined || event.changedTouches.length !== 1) return;
-+
-+        const distance = event.changedTouches[0].clientY - this.touchStartY;
-+        this.touchStartY = undefined;
-+        if (Math.abs(distance) < 32) return;
-+
-+        const page = distance > 0 ? 'up' : 'down';
-+        const key = mobileKeys.find(candidate => candidate.page === page);
-+        if (key) this.sendMobileKey(key);
++    private finishTouchScroll() {
++        this.cancelTouchScroll();
 +    }
 +
 +    @bind
 +    private cancelTouchScroll() {
-+        this.touchStartY = undefined;
++        this.touchLast = undefined;
++        this.touchPendingY = 0;
++        this.touchAxis = undefined;
 +    }
 +
 +    @bind
@@ -550,7 +572,7 @@ index b643f92..47391b5 100644
  
      dispose() {
          for (const d of this.disposables) {
-@@ -109,8 +150,24 @@
+@@ -109,8 +150,57 @@
              d.dispose();
          }
          this.disposables.length = 0;
@@ -572,10 +594,43 @@ index b643f92..47391b5 100644
 +        this.terminal.scrollToBottom();
 +    }
 +
++    public touchRowHeight(): number {
++        const terminal = this.terminal;
++        return Math.max(1, (terminal.element?.getBoundingClientRect().height ?? 1) / Math.max(1, terminal.rows));
++    }
++
++    public scrollTouchRows(lines: number, x: number, y: number): boolean {
++        const terminal = this.terminal;
++        const element = terminal.element;
++        if (!element || this.nativeSelectionMode || !Number.isInteger(lines) || !lines) return false;
++        // xterm's mouse-reporting path must receive wheel events, not arrow keys.
++        if (element.classList.contains('enable-mouse-events')) {
++            if (this.socket?.readyState !== WebSocket.OPEN) return false;
++            const count = Math.min(12, Math.abs(lines));
++            for (let i = 0; i < count; i++) {
++                element.dispatchEvent(new WheelEvent('wheel', {
++                    deltaY: Math.sign(lines) * this.touchRowHeight(),
++                    deltaMode: 0,
++                    clientX: x,
++                    clientY: y,
++                    bubbles: true,
++                    cancelable: true,
++                }));
++            }
++            return true;
++        }
++        // In the alternate screen without mouse reporting, wheel input may be
++        // converted to arrows. Never send that input to the agent prompt.
++        const buffer = terminal.buffer.active;
++        if (buffer.type !== 'normal' || buffer.length <= terminal.rows) return false;
++        terminal.scrollLines(lines);
++        return true;
++    }
++
      @bind
      private register<T extends IDisposable>(d: T): T {
          this.disposables.push(d);
-@@ -123,6 +180,35 @@
+@@ -123,6 +213,35 @@
      }
  
      @bind
@@ -611,7 +666,7 @@ index b643f92..47391b5 100644
      public async refreshToken() {
          try {
              const resp = await fetch(this.options.tokenUrl);
-@@ -149,6 +235,8 @@
+@@ -149,6 +268,8 @@
      @bind
      public open(parent: HTMLElement) {
          this.terminal = new Terminal(this.options.termOptions);
@@ -620,7 +675,7 @@ index b643f92..47391b5 100644
          const { terminal, fitAddon, overlayAddon } = this;
          window.term = terminal as TtydTerminal;
          window.term.fit = () => {
-@@ -160,9 +248,154 @@
+@@ -160,9 +281,154 @@
          terminal.loadAddon(new WebLinksAddon());
  
          terminal.open(parent);
@@ -775,7 +830,7 @@ index b643f92..47391b5 100644
      @bind
      private initListeners() {
          const { terminal, fitAddon, overlayAddon, register, sendData } = this;
-@@ -173,7 +406,7 @@
+@@ -173,7 +439,7 @@
                  }
              })
          );
@@ -784,7 +839,7 @@ index b643f92..47391b5 100644
          register(terminal.onBinary(data => sendData(Uint8Array.from(data, v => v.charCodeAt(0)))));
          register(
              terminal.onResize(({ cols, rows }) => {
-@@ -223,7 +456,10 @@
+@@ -223,7 +489,10 @@
      @bind
      public sendData(data: string | Uint8Array) {
          const { socket, textEncoder } = this;
@@ -796,7 +851,7 @@ index b643f92..47391b5 100644
  
          if (typeof data === 'string') {
              const payload = new Uint8Array(data.length * 3 + 1);
-@@ -239,6 +475,42 @@
+@@ -239,6 +508,42 @@
      }
  
      @bind
@@ -839,7 +894,7 @@ index b643f92..47391b5 100644
      public connect() {
          this.socket = new WebSocket(this.options.wsUrl, ['tty']);
          const { socket, register } = this;
-@@ -247,12 +519,19 @@
+@@ -247,12 +552,19 @@
          register(addEventListener(socket, 'open', this.onSocketOpen));
          register(addEventListener(socket, 'message', this.onSocketData as EventListener));
          register(addEventListener(socket, 'close', this.onSocketClose as EventListener));
@@ -860,7 +915,7 @@ index b643f92..47391b5 100644
  
          const { textEncoder, terminal, overlayAddon } = this;
          const msg = JSON.stringify({ AuthToken: this.token, columns: terminal.cols, rows: terminal.rows });
-@@ -274,26 +553,24 @@
+@@ -274,26 +586,24 @@
      @bind
      private onSocketClose(event: CloseEvent) {
          console.log(`[ttyd] websocket connection closed with code: ${event.code}`);
@@ -902,7 +957,7 @@ index b643f92..47391b5 100644
          }
      }
  
-@@ -379,7 +656,8 @@
+@@ -379,7 +689,8 @@
          for (const [key, value] of Object.entries(prefs)) {
              switch (key) {
                  case 'rendererType':
@@ -947,7 +1002,7 @@ index 0f9244b..c8b266c 100644
 +
 +  .terminal-viewport,
 +  .terminal-viewport .xterm {
-+    touch-action: none;
++    touch-action: pan-x pinch-zoom;
 +    overscroll-behavior: contain;
 +  }
 +

@@ -1,0 +1,48 @@
+"""Regression guards for the native footer and mobile gesture routing."""
+import subprocess
+import sys
+import tempfile
+import tomllib
+import unittest
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+PATCH = ROOT / "ttyd-mobile-keys/ttyd-1.7.7-mobile-keys.patch"
+MERGE = ROOT / "rootfs/usr/local/bin/codex-merge-config"
+
+class TerminalInteractionTests(unittest.TestCase):
+    def test_native_footer_preserves_user_preset(self):
+        for initial, expected in (
+            ("", ["model-with-reasoning", "context-used", "five-hour-limit", "weekly-limit", "total-input-tokens", "total-output-tokens"]),
+            ('[tui]\nstatus_line = []\n', []),
+            ('[tui]\nstatus_line = ["model"]\n', ["model"]),
+        ):
+            with self.subTest(initial=initial), tempfile.TemporaryDirectory() as tmp:
+                cfg = Path(tmp) / "config.toml"
+                cfg.write_text(initial)
+                for _ in range(2):
+                    run = subprocess.run([sys.executable, str(MERGE), str(cfg), "gpt-5.6-sol", "false"], capture_output=True, text=True)
+                    self.assertEqual(run.returncode, 0, run.stderr)
+                    self.assertEqual(tomllib.loads(cfg.read_text())["tui"]["status_line"], expected)
+
+    def test_touch_is_continuous_not_page_key_input(self):
+        patch = PATCH.read_text()
+        move = patch.split("private continueTouchScroll(event: TouchEvent)")[1].split("private finishTouchScroll")[0]
+        self.assertIn("scrollTouchRows(bounded", move)
+        self.assertIn("event.defaultPrevented", move)
+        self.assertIn("event.touches.length !== 1", move)
+        self.assertIn("event.cancelable", move)
+        self.assertNotIn("sendMobileKey", move)
+        finish = patch.split("private finishTouchScroll()")[1].split("private cancelTouchScroll")[0]
+        self.assertNotIn("sendMobileKey", finish)
+        route = patch.split("public scrollTouchRows")[1].split("private register")[0]
+        self.assertIn("enable-mouse-events", route)
+        self.assertIn("buffer.type !== 'normal'", route)
+        self.assertIn("terminal.scrollLines(lines)", route)
+        self.assertIn("new WheelEvent('wheel'", route)
+        self.assertNotIn("this.sendData", route)
+        self.assertIn("touch-action: pan-x pinch-zoom", patch)
+        self.assertIn("private installDesktopSelectionPreference()", patch)
+
+if __name__ == "__main__":
+    unittest.main()

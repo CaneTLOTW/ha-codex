@@ -211,6 +211,16 @@ def main():
         metadata = {}
         config["__homeassistant_app"] = metadata
 
+    # Use the pinned CLI's native footer rather than parsing terminal output.
+    # Respect existing presets, explicit [] and custom MCP providers.
+    tui = config.setdefault("tui", {})
+    if isinstance(tui, dict) and "status_line" not in tui and "status_line_provider" not in tui:
+        tui["status_line"] = [
+            "model-with-reasoning", "context-used",
+            "five-hour-limit", "weekly-limit",
+            "total-input-tokens", "total-output-tokens",
+        ]
+
     previous_managed_model = metadata.get("managed_model")
     if default_model:
         if "model" not in config or previous_managed_model is not None or config.get("model") == previous_managed_model:
