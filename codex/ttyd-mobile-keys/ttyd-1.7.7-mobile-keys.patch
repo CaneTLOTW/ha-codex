@@ -694,7 +694,7 @@ index b643f92..47391b5 100644
  
      dispose() {
          for (const d of this.disposables) {
-@@ -109,8 +150,88 @@
+@@ -109,8 +150,93 @@
              d.dispose();
          }
          this.disposables.length = 0;
@@ -739,7 +739,12 @@ index b643f92..47391b5 100644
 +        if (this.socket?.readyState !== WebSocket.OPEN) return 'Terminal disconnected.';
 +        const text = value.replace(/\r\n?/g, '\n');
 +        if (!text || text.length > 128 * 1024) return 'Paste must contain 1–131072 characters.';
-+        if (/[\x00-\x08\x0b-\x1f\x7f-\x9f]/.test(text)) return 'Control characters are not allowed.';
++        for (let i = 0; i < text.length; i++) {
++            const code = text.charCodeAt(i);
++            if ((code < 32 && code !== 9 && code !== 10) || (code >= 127 && code <= 159)) {
++                return 'Control characters are not allowed.';
++            }
++        }
 +        const bracketed = this.terminal.modes.bracketedPasteMode;
 +        if (!bracketed && /[\n\t]/.test(text)) return 'Multiline/tab paste requires bracketed paste mode.';
 +        // Bypass one-shot toolbar modifiers and do not send a submit key.
@@ -783,7 +788,7 @@ index b643f92..47391b5 100644
      @bind
      private register<T extends IDisposable>(d: T): T {
          this.disposables.push(d);
-@@ -123,6 +244,35 @@
+@@ -123,6 +249,35 @@
      }
  
      @bind
@@ -819,7 +824,7 @@ index b643f92..47391b5 100644
      public async refreshToken() {
          try {
              const resp = await fetch(this.options.tokenUrl);
-@@ -149,6 +299,8 @@
+@@ -149,6 +304,8 @@
      @bind
      public open(parent: HTMLElement) {
          this.terminal = new Terminal(this.options.termOptions);
@@ -828,7 +833,7 @@ index b643f92..47391b5 100644
          const { terminal, fitAddon, overlayAddon } = this;
          window.term = terminal as TtydTerminal;
          window.term.fit = () => {
-@@ -160,9 +312,154 @@
+@@ -160,9 +317,154 @@
          terminal.loadAddon(new WebLinksAddon());
  
          terminal.open(parent);
@@ -983,7 +988,7 @@ index b643f92..47391b5 100644
      @bind
      private initListeners() {
          const { terminal, fitAddon, overlayAddon, register, sendData } = this;
-@@ -173,7 +470,7 @@
+@@ -173,7 +475,7 @@
                  }
              })
          );
@@ -992,7 +997,7 @@ index b643f92..47391b5 100644
          register(terminal.onBinary(data => sendData(Uint8Array.from(data, v => v.charCodeAt(0)))));
          register(
              terminal.onResize(({ cols, rows }) => {
-@@ -223,7 +520,10 @@
+@@ -223,7 +525,10 @@
      @bind
      public sendData(data: string | Uint8Array) {
          const { socket, textEncoder } = this;
@@ -1004,7 +1009,7 @@ index b643f92..47391b5 100644
  
          if (typeof data === 'string') {
              const payload = new Uint8Array(data.length * 3 + 1);
-@@ -239,6 +539,42 @@
+@@ -239,6 +544,42 @@
      }
  
      @bind
@@ -1047,7 +1052,7 @@ index b643f92..47391b5 100644
      public connect() {
          this.socket = new WebSocket(this.options.wsUrl, ['tty']);
          const { socket, register } = this;
-@@ -247,12 +583,19 @@
+@@ -247,12 +588,19 @@
          register(addEventListener(socket, 'open', this.onSocketOpen));
          register(addEventListener(socket, 'message', this.onSocketData as EventListener));
          register(addEventListener(socket, 'close', this.onSocketClose as EventListener));
@@ -1068,7 +1073,7 @@ index b643f92..47391b5 100644
  
          const { textEncoder, terminal, overlayAddon } = this;
          const msg = JSON.stringify({ AuthToken: this.token, columns: terminal.cols, rows: terminal.rows });
-@@ -274,26 +617,24 @@
+@@ -274,26 +622,24 @@
      @bind
      private onSocketClose(event: CloseEvent) {
          console.log(`[ttyd] websocket connection closed with code: ${event.code}`);
@@ -1110,7 +1115,7 @@ index b643f92..47391b5 100644
          }
      }
  
-@@ -379,7 +720,8 @@
+@@ -379,7 +725,8 @@
          for (const [key, value] of Object.entries(prefs)) {
              switch (key) {
                  case 'rendererType':
