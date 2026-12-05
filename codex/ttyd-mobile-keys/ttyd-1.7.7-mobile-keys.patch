@@ -2,7 +2,7 @@ diff --git a/html/src/components/terminal/index.tsx b/html/src/components/termin
 index b42bf15..4647c7f 100644
 --- a/html/src/components/terminal/index.tsx
 +++ b/html/src/components/terminal/index.tsx
-@@ -11,30 +11,188 @@ interface Props extends XtermOptions {
+@@ -11,30 +11,203 @@ interface Props extends XtermOptions {
  
  interface State {
      modal: boolean;
@@ -11,6 +11,9 @@ index b42bf15..4647c7f 100644
 +    shift: boolean;
 +    shiftLock: boolean;
 +    selectionMode: boolean;
++    clipboardMode: 'copy' | 'paste' | null;
++    clipboardText: string;
++    clipboardStatus: string;
 +}
 +
 +interface MobileKey {
@@ -54,7 +57,11 @@ index b42bf15..4647c7f 100644
      private container: HTMLElement;
      private xterm: Xterm;
 +    private host: HTMLElement;
-+    private touchStartY?: number;
++    private touchLast?: { x: number; y: number };
++    private touchPendingY = 0;
++    private clipboardGeneration = 0;
++    private clipboardArea?: HTMLTextAreaElement;
++    private touchAxis?: 'vertical' | 'horizontal';
 +    private keyboardViewport?: VisualViewport;
 +    private keyboardBaseViewportHeight = 0;
 +    private keyboardBaseHostHeight = 0;
@@ -72,6 +79,9 @@ index b42bf15..4647c7f 100644
 +            shift: false,
 +            shiftLock: false,
 +            selectionMode: false,
++            clipboardMode: null,
++            clipboardText: '',
++            clipboardStatus: '',
 +        };
 +        this.xterm = new Xterm(props, this.showModal, this.transformInput);
      }
@@ -81,14 +91,14 @@ index b42bf15..4647c7f 100644
          await this.xterm.refreshToken();
          this.xterm.open(this.container);
 +        if (this.touchControls) {
-+            const selectionMode = this.xterm.toggleNativeSelection();
-+            this.setState({ selectionMode });
++            // Normal touch scrolling is the default; native selection remains explicit via Sel.
 +            this.installKeyboardAvoidance();
 +        }
          this.xterm.connect();
      }
  
      componentWillUnmount() {
++        this.clipboardGeneration++;
 +        this.uninstallKeyboardAvoidance();
          this.xterm.dispose();
      }
@@ -166,6 +176,11 @@ index b42bf15..4647c7f 100644
 +                    if (!this.touchControls) this.container = c as HTMLElement;
 +                }}
 +            >
++                <nav class="codex-workspace-tools" aria-label="Terminal workspace tools">
++                    <button type="button" onClick={this.openCopy}>Copy</button>
++                    <button type="button" onClick={this.openPaste}>Paste</button>
++                </nav>
++                {this.renderClipboardDialog()}
 +                {this.touchControls && (
 +                    <div
 +                        class="terminal-viewport"
@@ -194,10 +209,118 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +203,280 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +218,409 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
++    @bind
++    private openCopy() {
++        this.clipboardGeneration++;
++        const value = this.xterm.clipboardOutput('selection') || this.xterm.clipboardOutput('screen');
++        this.setState({ clipboardMode: 'copy', clipboardText: value, clipboardStatus: 'Review or select the text to copy.' });
++    }
++
++    @bind
++    private async openPaste() {
++        const generation = ++this.clipboardGeneration;
++        this.setState({ clipboardMode: 'paste', clipboardText: '', clipboardStatus: 'Paste here manually if clipboard access is unavailable.' });
++        const clipboard = navigator.clipboard;
++        if (!clipboard) return;
++        try {
++            // Access only during an explicit toolbar click, never on startup or focus.
++            if (typeof clipboard.read === 'function') {
++                const items = await clipboard.read();
++                if (generation !== this.clipboardGeneration) return;
++                const image = items.find(item => item.types.includes('image/png'));
++                if (image) {
++                    const blob = await image.getType('image/png');
++                    if (generation !== this.clipboardGeneration) return;
++                    const started = await this.xterm.pasteClipboardImage(blob);
++                    if (generation !== this.clipboardGeneration) return;
++                    if (started) this.closeClipboard();
++                    else this.setState({ clipboardStatus: 'Image not transferred. Use the existing upload picker or native paste.' });
++                    return;
++                }
++                const text = items.find(item => item.types.includes('text/plain'));
++                if (text) {
++                    const value = await (await text.getType('text/plain')).text();
++                    if (generation === this.clipboardGeneration) this.setState({ clipboardText: value, clipboardStatus: 'Review before inserting.' });
++                }
++            } else if (typeof clipboard.readText === 'function') {
++                const value = await clipboard.readText();
++                if (generation === this.clipboardGeneration) this.setState({ clipboardText: value, clipboardStatus: 'Review before inserting.' });
++            }
++        } catch (_error) {
++            // HTTP, WebKit and permission-denied clients retain native textarea paste.
++            if (generation === this.clipboardGeneration) this.setState({ clipboardStatus: 'Clipboard access blocked. Paste into the box manually.' });
++        }
++    }
++
++    @bind
++    private closeClipboard() {
++        this.clipboardGeneration++;
++        this.setState({ clipboardMode: null, clipboardText: '', clipboardStatus: '' });
++    }
++
++    @bind
++    private async copyClipboardText() {
++        const generation = this.clipboardGeneration;
++        const text = this.state.clipboardText;
++        try {
++            if (typeof navigator.clipboard?.writeText !== 'function') throw new Error('unavailable');
++            await navigator.clipboard.writeText(text);
++            if (generation === this.clipboardGeneration) this.setState({ clipboardStatus: 'Copied.' });
++        } catch (_error) {
++            if (generation !== this.clipboardGeneration) return;
++            this.clipboardArea?.focus();
++            this.clipboardArea?.select();
++            this.setState({ clipboardStatus: 'Browser clipboard unavailable. Use native Copy on the selected text.' });
++        }
++    }
++
++    @bind
++    private insertClipboardText() {
++        const error = this.xterm.insertClipboardText(this.state.clipboardText);
++        if (error) {
++            this.setState({ clipboardStatus: error });
++            return;
++        }
++        this.closeClipboard();
++        this.xterm.focus();
++    }
++
++    private renderClipboardDialog() {
++        const { clipboardMode, clipboardText, clipboardStatus } = this.state;
++        if (!clipboardMode) return null;
++        return (
++            <div class="codex-clipboard-shade" onKeyDown={event => {
++                if (event.key === 'Escape') { event.preventDefault(); this.closeClipboard(); }
++            }}>
++                <section class="codex-clipboard-dialog" role="dialog" aria-modal="true" aria-label={clipboardMode === 'copy' ? 'Copy terminal text' : 'Paste into terminal'}>
++                    <strong>{clipboardMode === 'copy' ? 'Copy terminal text' : 'Paste into terminal'}</strong>
++                    {clipboardMode === 'copy' && (
++                        <div class="codex-clipboard-actions">
++                            <button type="button" onClick={() => this.setState({ clipboardText: this.xterm.clipboardOutput('selection') })}>Selection</button>
++                            <button type="button" onClick={() => this.setState({ clipboardText: this.xterm.clipboardOutput('screen') })}>Screen</button>
++                            <button type="button" onClick={() => this.setState({ clipboardText: this.xterm.clipboardOutput('all') })}>History (max 10k lines)</button>
++                        </div>
++                    )}
++                    <textarea ref={element => (this.clipboardArea = element as HTMLTextAreaElement)}
++                        aria-label="Clipboard text" value={clipboardText}
++                        onInput={event => this.setState({ clipboardText: (event.currentTarget as HTMLTextAreaElement).value })}
++                    />
++                    <small role="status">{clipboardStatus}</small>
++                    <div class="codex-clipboard-actions">
++                        {clipboardMode === 'copy'
++                            ? <button type="button" onClick={this.copyClipboardText}>Copy text</button>
++                            : <button type="button" onClick={this.insertClipboardText} disabled={!clipboardText}>Insert without Enter</button>}
++                        <button type="button" onClick={this.closeClipboard}>Close</button>
++                    </div>
++                </section>
++            </div>
++        );
++    }
++
 +    @bind
 +    private renderMobileKey(key: MobileKey) {
 +        return (
@@ -370,7 +493,7 @@ index b42bf15..4647c7f 100644
 +
 +    private toggleSelectionMode() {
 +        const selectionMode = this.xterm.toggleNativeSelection();
-+        this.touchStartY = undefined;
++        this.cancelTouchScroll();
 +        this.setState({ selectionMode, ctrl: false, alt: false, shift: false });
 +    }
 +
@@ -402,33 +525,54 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private startTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (event.touches.length === 1) this.touchStartY = event.touches[0].clientY;
++        this.cancelTouchScroll();
++        if (this.state.selectionMode || event.touches.length !== 1) return;
++        const touch = event.touches[0];
++        this.touchLast = { x: touch.clientX, y: touch.clientY };
 +    }
 +
 +    @bind
 +    private continueTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (this.touchStartY !== undefined && event.touches.length === 1) event.preventDefault();
++        if (this.state.selectionMode || event.touches.length !== 1) {
++            this.cancelTouchScroll();
++            return;
++        }
++        if (!this.touchLast) return;
++        const touch = event.touches[0];
++        const dy = this.touchLast.y - touch.clientY;
++        const dx = this.touchLast.x - touch.clientX;
++        // xterm may already own the native viewport gesture. Never scroll twice.
++        if (event.defaultPrevented) {
++            this.touchLast = { x: touch.clientX, y: touch.clientY };
++            this.touchPendingY = 0;
++            return;
++        }
++        if (!this.touchAxis) {
++            if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
++            this.touchAxis = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
++        }
++        this.touchLast = { x: touch.clientX, y: touch.clientY };
++        if (this.touchAxis !== 'vertical' || !event.cancelable) return;
++        this.touchPendingY += dy;
++        const step = this.xterm.touchRowHeight();
++        const lines = Math.trunc(this.touchPendingY / step);
++        if (!lines) return;
++        this.touchPendingY -= lines * step;
++        // Bound mouse reports per move; do not generate any terminal input keys.
++        const bounded = Math.max(-12, Math.min(12, lines));
++        if (this.xterm.scrollTouchRows(bounded, touch.clientX, touch.clientY)) event.preventDefault();
 +    }
 +
 +    @bind
-+    private finishTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (this.touchStartY === undefined || event.changedTouches.length !== 1) return;
-+
-+        const distance = event.changedTouches[0].clientY - this.touchStartY;
-+        this.touchStartY = undefined;
-+        if (Math.abs(distance) < 32) return;
-+
-+        const page = distance > 0 ? 'up' : 'down';
-+        const key = mobileKeys.find(candidate => candidate.page === page);
-+        if (key) this.sendMobileKey(key);
++    private finishTouchScroll() {
++        this.cancelTouchScroll();
 +    }
 +
 +    @bind
 +    private cancelTouchScroll() {
-+        this.touchStartY = undefined;
++        this.touchLast = undefined;
++        this.touchPendingY = 0;
++        this.touchAxis = undefined;
 +    }
 +
 +    @bind
@@ -550,7 +694,7 @@ index b643f92..47391b5 100644
  
      dispose() {
          for (const d of this.disposables) {
-@@ -109,8 +150,24 @@
+@@ -109,8 +150,93 @@
              d.dispose();
          }
          this.disposables.length = 0;
@@ -572,10 +716,79 @@ index b643f92..47391b5 100644
 +        this.terminal.scrollToBottom();
 +    }
 +
++    public clipboardOutput(scope: 'selection' | 'screen' | 'all'): string {
++        const terminal = this.terminal;
++        if (scope === 'selection') return terminal.getSelection().slice(0, 1024 * 1024);
++        const buffer = terminal.buffer.active;
++        const end = scope === 'screen' ? Math.min(buffer.length, buffer.viewportY + terminal.rows) : buffer.length;
++        const start = scope === 'screen' ? buffer.viewportY : Math.max(0, end - 10000);
++        const rows: string[] = [];
++        let chars = 0;
++        for (let i = end - 1; i >= start; i--) {
++            const line = buffer.getLine(i);
++            if (!line) continue;
++            const value = line.translateToString(true);
++            if (chars + value.length + 1 > 1024 * 1024) break;
++            rows.push(value + (buffer.getLine(i + 1)?.isWrapped && i + 1 < end ? '' : '\n'));
++            chars += value.length + 1;
++        }
++        return rows.reverse().join('').trimEnd();
++    }
++
++    public insertClipboardText(value: string): string | null {
++        if (this.socket?.readyState !== WebSocket.OPEN) return 'Terminal disconnected.';
++        const text = value.replace(/\r\n?/g, '\n');
++        if (!text || text.length > 128 * 1024) return 'Paste must contain 1–131072 characters.';
++        for (let i = 0; i < text.length; i++) {
++            const code = text.charCodeAt(i);
++            if ((code < 32 && code !== 9 && code !== 10) || (code >= 127 && code <= 159)) {
++                return 'Control characters are not allowed.';
++            }
++        }
++        const bracketed = this.terminal.modes.bracketedPasteMode;
++        if (!bracketed && /[\n\t]/.test(text)) return 'Multiline/tab paste requires bracketed paste mode.';
++        // Bypass one-shot toolbar modifiers and do not send a submit key.
++        this.sendData(bracketed ? '\x1b[200~' + text.replace(/\n/g, '\r') + '\x1b[201~' : text);
++        return null;
++    }
++
++    public touchRowHeight(): number {
++        const terminal = this.terminal;
++        return Math.max(1, (terminal.element?.getBoundingClientRect().height ?? 1) / Math.max(1, terminal.rows));
++    }
++
++    public scrollTouchRows(lines: number, x: number, y: number): boolean {
++        const terminal = this.terminal;
++        const element = terminal.element;
++        if (!element || this.nativeSelectionMode || !Number.isInteger(lines) || !lines) return false;
++        // xterm's mouse-reporting path must receive wheel events, not arrow keys.
++        if (element.classList.contains('enable-mouse-events')) {
++            if (this.socket?.readyState !== WebSocket.OPEN) return false;
++            const count = Math.min(12, Math.abs(lines));
++            for (let i = 0; i < count; i++) {
++                element.dispatchEvent(new WheelEvent('wheel', {
++                    deltaY: Math.sign(lines) * this.touchRowHeight(),
++                    deltaMode: 0,
++                    clientX: x,
++                    clientY: y,
++                    bubbles: true,
++                    cancelable: true,
++                }));
++            }
++            return true;
++        }
++        // In the alternate screen without mouse reporting, wheel input may be
++        // converted to arrows. Never send that input to the agent prompt.
++        const buffer = terminal.buffer.active;
++        if (buffer.type !== 'normal' || buffer.length <= terminal.rows) return false;
++        terminal.scrollLines(lines);
++        return true;
++    }
++
      @bind
      private register<T extends IDisposable>(d: T): T {
          this.disposables.push(d);
-@@ -123,6 +180,35 @@
+@@ -123,6 +249,35 @@
      }
  
      @bind
@@ -611,7 +824,7 @@ index b643f92..47391b5 100644
      public async refreshToken() {
          try {
              const resp = await fetch(this.options.tokenUrl);
-@@ -149,6 +235,8 @@
+@@ -149,6 +304,8 @@
      @bind
      public open(parent: HTMLElement) {
          this.terminal = new Terminal(this.options.termOptions);
@@ -620,7 +833,7 @@ index b643f92..47391b5 100644
          const { terminal, fitAddon, overlayAddon } = this;
          window.term = terminal as TtydTerminal;
          window.term.fit = () => {
-@@ -160,9 +248,154 @@
+@@ -160,9 +317,154 @@
          terminal.loadAddon(new WebLinksAddon());
  
          terminal.open(parent);
@@ -775,7 +988,7 @@ index b643f92..47391b5 100644
      @bind
      private initListeners() {
          const { terminal, fitAddon, overlayAddon, register, sendData } = this;
-@@ -173,7 +406,7 @@
+@@ -173,7 +475,7 @@
                  }
              })
          );
@@ -784,7 +997,7 @@ index b643f92..47391b5 100644
          register(terminal.onBinary(data => sendData(Uint8Array.from(data, v => v.charCodeAt(0)))));
          register(
              terminal.onResize(({ cols, rows }) => {
-@@ -223,7 +456,10 @@
+@@ -223,7 +525,10 @@
      @bind
      public sendData(data: string | Uint8Array) {
          const { socket, textEncoder } = this;
@@ -796,7 +1009,7 @@ index b643f92..47391b5 100644
  
          if (typeof data === 'string') {
              const payload = new Uint8Array(data.length * 3 + 1);
-@@ -239,6 +475,42 @@
+@@ -239,6 +544,42 @@
      }
  
      @bind
@@ -839,7 +1052,7 @@ index b643f92..47391b5 100644
      public connect() {
          this.socket = new WebSocket(this.options.wsUrl, ['tty']);
          const { socket, register } = this;
-@@ -247,12 +519,19 @@
+@@ -247,12 +588,19 @@
          register(addEventListener(socket, 'open', this.onSocketOpen));
          register(addEventListener(socket, 'message', this.onSocketData as EventListener));
          register(addEventListener(socket, 'close', this.onSocketClose as EventListener));
@@ -860,7 +1073,7 @@ index b643f92..47391b5 100644
  
          const { textEncoder, terminal, overlayAddon } = this;
          const msg = JSON.stringify({ AuthToken: this.token, columns: terminal.cols, rows: terminal.rows });
-@@ -274,26 +553,24 @@
+@@ -274,26 +622,24 @@
      @bind
      private onSocketClose(event: CloseEvent) {
          console.log(`[ttyd] websocket connection closed with code: ${event.code}`);
@@ -902,7 +1115,7 @@ index b643f92..47391b5 100644
          }
      }
  
-@@ -379,7 +656,8 @@
+@@ -379,7 +725,8 @@
          for (const [key, value] of Object.entries(prefs)) {
              switch (key) {
                  case 'rendererType':
@@ -916,7 +1129,7 @@ diff --git a/html/src/style/index.scss b/html/src/style/index.scss
 index 0f9244b..c8b266c 100644
 --- a/html/src/style/index.scss
 +++ b/html/src/style/index.scss
-@@ -7,12 +7,129 @@ body {
+@@ -7,12 +7,187 @@ body {
  }
  
  #terminal-container {
@@ -936,6 +1149,64 @@ index 0f9244b..c8b266c 100644
    }
  }
 +
++.codex-workspace-tools {
++  display: flex;
++  flex: 0 0 auto;
++  gap: 6px;
++  padding: 5px 8px;
++  background: #181825;
++  border-bottom: 1px solid #45475a;
++}
++.codex-workspace-tools button,
++.codex-clipboard-dialog button {
++  min-height: 32px;
++  border: 1px solid #585b70;
++  border-radius: 6px;
++  background: #313244;
++  color: #cdd6f4;
++  padding: 3px 9px;
++  font: inherit;
++  touch-action: manipulation;
++}
++.codex-clipboard-shade {
++  position: absolute;
++  inset: 0;
++  z-index: 20;
++  background: rgba(0,0,0,.5);
++  display: flex;
++  justify-content: center;
++  align-items: flex-start;
++  padding: 10px;
++}
++.codex-clipboard-dialog {
++  box-sizing: border-box;
++  width: min(660px, 100%);
++  max-height: 90%;
++  overflow: auto;
++  display: grid;
++  gap: 8px;
++  background: #181825;
++  color: #cdd6f4;
++  border: 1px solid #585b70;
++  border-radius: 8px;
++  padding: 10px;
++}
++.codex-clipboard-dialog textarea {
++  box-sizing: border-box;
++  width: 100%;
++  min-height: 120px;
++  max-height: 35vh;
++  background: #11111b;
++  color: #cdd6f4;
++  border: 1px solid #585b70;
++  padding: 8px;
++  font: 16px monospace;
++  resize: vertical;
++  user-select: text;
++  -webkit-user-select: text;
++}
++.codex-clipboard-actions { display: flex; flex-wrap: wrap; gap: 6px; }
++
 +.mobile-keys {
 +  display: none;
 +}
@@ -947,7 +1218,7 @@ index 0f9244b..c8b266c 100644
 +
 +  .terminal-viewport,
 +  .terminal-viewport .xterm {
-+    touch-action: none;
++    touch-action: pan-x pinch-zoom;
 +    overscroll-behavior: contain;
 +  }
 +

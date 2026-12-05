@@ -13,8 +13,8 @@ theme="$(jq -r '.terminal_theme // "dark"' /data/options.json)"
 session_persist="$(jq -r '.session_persistence // false' /data/options.json)"
 remote_control_enabled="$(jq -r '.remote_control_enabled // false' /data/options.json)"
 file_transfer_enabled="$(jq -r '.file_transfer_enabled // false' /data/options.json)"
-clipboard_image_paste="$(jq -r '.clipboard_image_paste // true' /data/options.json)"
-direct_file_upload="$(jq -r '.direct_file_upload // true' /data/options.json)"
+clipboard_image_paste="$(jq -r 'if has("clipboard_image_paste") then .clipboard_image_paste else true end' /data/options.json)"
+direct_file_upload="$(jq -r 'if has("direct_file_upload") then .direct_file_upload else true end' /data/options.json)"
 app_configs_visibility="$(jq -r '.app_configs_visibility // "hidden_from_guidance"' /data/options.json)"
 work_dir="$(jq -r '.working_directory // "/homeassistant"' /data/options.json)"
 enable_mcp="$(jq -r '.enable_mcp' /data/options.json)"
@@ -129,6 +129,14 @@ chmod 700 "$image_upload_dir"
 chmod 700 /tmp/codex
 printf '%s\n' "$addons_access" > "$CODEX_MANAGED_ROOT/addons-access"
 chmod 644 "$CODEX_MANAGED_ROOT/addons-access"
+
+# Optional Visual QA has no credentials in Codex and never installs a browser.
+visual_qa_policy="$(jq -r '.visual_qa_policy // "auto"' /data/options.json)"
+visual_qa_host="$(jq -r '.visual_qa_puppet_host // ""' /data/options.json)"
+case "$visual_qa_policy" in auto|manual|disabled) ;; *) visual_qa_policy=disabled ;; esac
+jq -n --arg policy "$visual_qa_policy" --arg host "$visual_qa_host" '{policy:$policy,host:$host}' > "$CODEX_MANAGED_ROOT/visual-qa.json"
+chown 0:0 "$CODEX_MANAGED_ROOT/visual-qa.json"
+chmod 644 "$CODEX_MANAGED_ROOT/visual-qa.json"
 
 /usr/local/bin/codex-prepare-mcp \
   /data/options.json \
@@ -252,6 +260,43 @@ ha-readonly core logs 2>&1 | grep -iE "(error|exception)"
 tail -100 /homeassistant/home-assistant.log
 ```
 EOF_AGENTS
+
+if [[ "$visual_qa_policy" != "disabled" ]]; then
+  cat >> "$CODEX_MANAGED_ROOT/AGENTS.md" <<'EOF_VISUAL_QA'
+## Home Assistant Visual QA
+
+The bundled read-only `codex-visual-qa status` command reports the configured
+Puppet screenshot backend. It does not install browsers or alter HA.
+If an explicitly authorized screenshot MCP is already available, it can also
+be used. Do not register an unknown server or extract credentials.
+Verify the actual dashboard/view path with HA MCP before requesting capture.
+For example: `codex-visual-qa capture /dashboard/view` produces private temporary
+JPEGs for desktop 1920x1080, tablet 768x1024 and mobile 390x844.
+Use `--profile narrow` for 320x640, or repeat --profile to choose a matrix.
+Open every image with the Codex image viewer (`view_image`); check actual
+card content, loading, overflow, clipping, navigation and responsive layout.
+A JPEG or HTTP success alone is NOT visual acceptance. Use PASS/PARTIAL/
+FAIL/BLOCKED with observed details, deployed version and commit. Capture
+only after separately authorized deployment; do not install or restart
+anything solely for screenshots. No theme changes, public screenshot
+uploads or network/sandbox bypass. Delete temporary outputs after
+inspection unless the operator explicitly wants private retention.
+If Puppet is missing, status gives setup guidance; report BLOCKED, never
+claim a screenshot pass. Static and functional/data tests remain separate.
+Puppet Chromium viewports do not prove Safari/Android Companion behavior.
+EOF_VISUAL_QA
+  if [[ "$visual_qa_policy" == "auto" ]]; then
+    cat >> "$CODEX_MANAGED_ROOT/AGENTS.md" <<'EOF_VISUAL_QA_AUTO'
+With automatic Visual QA enabled, dashboard/Lovelace/frontend/responsive
+changes require these visual checks as part of the acceptance workflow
+whenever the affected runtime is accessible and its deployment was authorized.
+If not yet deployed, record the visual gate as pending rather than changing
+runtime. Run status yourself before concluding that screenshots are unavailable.
+EOF_VISUAL_QA_AUTO
+  else
+    printf '\nVisual QA is in manual mode: perform capture when the operator requests it.\n' >> "$CODEX_MANAGED_ROOT/AGENTS.md"
+  fi
+fi
 
 # A read-only bind mount is always installed in this Developer image. The
 # preference below controls instructions only, never filesystem privileges.

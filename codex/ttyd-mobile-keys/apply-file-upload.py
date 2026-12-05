@@ -346,6 +346,14 @@ def apply(root: Path) -> None:
 '''
     replace_once(terminal, mobile_nav, new_nav)
 
+    # Reuse the same native picker; the accepted lower paperclip remains unchanged.
+    replace_once(
+        terminal,
+        "                    <button type=\"button\" onClick={this.openPaste}>Paste</button>\n",
+        "                    <button type=\"button\" onClick={this.openPaste}>Paste</button>\n"
+        "                    {uploadEnabled && <button type=\"button\" onClick={this.chooseFiles}>Upload</button>}\n",
+    )
+
     upload_elements = r'''                {uploadEnabled && !this.touchControls && (
                     <section class="codex-upload-dock">
                         <div class="codex-upload-toolbar">
