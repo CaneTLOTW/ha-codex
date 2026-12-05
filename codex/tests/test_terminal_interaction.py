@@ -44,5 +44,22 @@ class TerminalInteractionTests(unittest.TestCase):
         self.assertIn("touch-action: pan-x pinch-zoom", patch)
         self.assertIn("private installDesktopSelectionPreference()", patch)
 
+    def test_explicit_clipboard_actions(self):
+        patch = PATCH.read_text()
+        self.assertIn('aria-label="Terminal workspace tools"', patch)
+        self.assertIn("const items = await clipboard.read();", patch)
+        self.assertIn("Clipboard access blocked", patch)
+        self.assertIn("this.xterm.pasteClipboardImage(blob)", patch)
+        self.assertIn("Insert without Enter", patch)
+        insert = patch.split("public insertClipboardText")[1].split("public touchRowHeight")[0]
+        self.assertIn("bracketedPasteMode", insert)
+        self.assertIn("Control characters are not allowed", insert)
+        self.assertIn("Multiline/tab paste requires bracketed paste mode", insert)
+        self.assertIn("this.sendData(bracketed", insert)
+        image = (ROOT / "ttyd-mobile-keys/apply-image-paste.py").read_text()
+        self.assertIn("await this.pasteClipboardImage(image)", image)
+        self.assertIn("public async pasteClipboardImage(image: Blob)", image)
+        self.assertIn("if (!this.imagePasteEnabled) return false", image)
+
 if __name__ == "__main__":
     unittest.main()
