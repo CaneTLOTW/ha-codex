@@ -25,6 +25,12 @@ The four tools are `ha_config_list_dashboard_resources`, `ha_config_set_dashboar
 
 Read [the resource deployment guide](docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) before making changes. Codex CLI 0.172.0 is retained.
 
+## Developer 0.6.0 — terminal interaction and native status
+
+The Developer candidate starts mobile sessions in normal continuous scrolling mode; tap Sel for native selection. The lower key grid is unchanged. Top Copy/Paste/Upload actions use the existing authenticated terminal transfer, with text preview and manual clipboard fallback. Native Codex /statusline configures token/context/5h/week fields, /agents opens the task command center, /subagents switches subagents. Explicit user footer presets are preserved.
+
+Optional Visual QA: configure `visual_qa_puppet_host` (internal Puppet App hostname) and `visual_qa_policy` (auto/manual/disabled). Run `codex-visual-qa status` and after approved deployment `codex-visual-qa capture /dashboard/view`; visually inspect each JPEG, not just HTTP status. See [design, setup and gates](../docs/TERMINAL_UX_060.md). No new browser or automatic installation.
+
 ## Terminal stability and persistence
 
 The terminal uses the same `--no-daemon` launcher at initial startup and after a manual `codex` or `codex resume` following Ctrl+C. Existing session history under `/data/codex-home` is preserved; SQLite scratch files use a private writable directory within the user state home.
@@ -150,7 +156,7 @@ Desktop and mobile deliberately use different interaction paths. A narrow deskto
 | Input | Physical keyboard and normal ttyd/xterm controls | Two-row touch toolbar plus the iOS software keyboard |
 | Selection | Mouse drag | `Sel` mode, then native long-press/drag selection |
 | Copy/Paste | Browser/OS context menu and normal terminal shortcuts | Native iOS Copy/Paste while `Sel` is active |
-| Scrolling | Mouse wheel / terminal history | With `Sel` off: vertical swipe, handled stepwise rather than as live drag-scrolling. `PgUp` / `PgDn` also work while `Sel` is active. |
+| Scrolling | Mouse wheel / terminal history | With `Sel` off (default): continuous vertical swipe scrolling. `PgUp` / `PgDn` also work while `Sel` is active. |
 | Software keyboard | Not applicable | `Kbd↑` shows it and `Kbd↓` hides it |
 | Keyboard avoidance | Not active | Terminal automatically moves/resizes above the software keyboard |
 
@@ -177,13 +183,13 @@ Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
 | `📎` | Opens native iOS Photos/Camera/Files selection directly, replacing the old Caps Lock key. |
 | `Kbd↑` | Focuses terminal input and opens the iOS software keyboard. |
 | `Kbd↓` | Hides the software keyboard and returns the terminal to its normal full-height layout. |
-| Vertical swipe | Available with `Sel` off. History navigation is gesture/step based: the terminal updates after the finger movement instead of tracking it continuously like native live scrolling. |
+| Vertical swipe | Available with `Sel` off. History scrolls during vertical finger movement; selection and horizontal/multi-touch gestures are separate. |
 
 ### iOS selection, copy and paste
 
 On iOS, `Sel` temporarily enables a DOM-backed native-selection mode. Long-press/drag terminal output to use the native selection handles and Copy action. Native Paste at the prompt is routed through xterm and inserted once. Leaving `Sel` restores the normal renderer, swipe navigation and terminal input behavior.
 
-While `Sel` is active, normal finger scrolling through terminal history is intentionally unavailable because the touch interaction is handed to native selection. To browse history without leaving `Sel`, use `PgUp` / `PgDn`; to use finger scrolling, turn `Sel` off first. Finger scrolling in the normal mobile mode is usable but deliberately gesture-based and stepwise rather than a continuous live scroll that follows the finger pixel-for-pixel.
+While `Sel` is active, normal finger scrolling through terminal history is intentionally unavailable because the touch interaction is handed to native selection. To browse history without leaving `Sel`, use `PgUp` / `PgDn`; to use finger scrolling, turn `Sel` off first. Finger scrolling in the normal mobile mode follows the movement in terminal rows.
 
 `Sel` and the keyboard controls are independent: `Kbd↑` / `Kbd↓` only show or hide the software keyboard and do not change selection mode.
 
@@ -237,7 +243,7 @@ Use `/homeassistant/.codex/config.toml` and make sure `/homeassistant` is truste
 
 ### Mobile scrolling on iOS
 
-For finger scrolling through terminal history, first turn `Sel` off. The swipe path is gesture-based and updates history in steps after the movement; it is not continuous native-style live scrolling. If you want to keep `Sel` active, use `PgUp` / `PgDn` instead; those page controls continue to work in selection mode. With session persistence enabled, page navigation enters or uses tmux copy mode.
+For finger scrolling through terminal history, first turn `Sel` off. The swipe path updates history during vertical finger movement. If you want to keep `Sel` active, use `PgUp` / `PgDn` instead; those page controls continue to work in selection mode. With session persistence enabled, page navigation enters or uses tmux copy mode.
 
 ### Mobile selection/copy/paste on iOS
 

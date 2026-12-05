@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0-dev.1] - 2026-12-05
+
+### Development candidate — terminal UX and visual QA
+- Continuous mobile touch scroll with normal/alternate buffer and mouse-reporting arbitration; native Sel remains explicit, existing lower key layout and desktop mouse/trackpad logic retained.
+- Top Copy, Paste and Upload actions; editable text, screen/history/selection copy, native clipboard fallback, existing private PNG/file Ingress transfer. Explicit bracketed paste without Enter, reject control bytes and unsafe multiline paste. Preserve explicit disabled upload/image settings.
+- Native Codex footer preset (model/effort, context, 5h/week quota, cumulative input/output tokens), only where no user footer/provider is set. Use native /agents and /subagents; no CLI fork.
+- Optional internal Puppet Visual QA helper and generated automatic/manual acceptance instructions. Private temporary viewport captures, no token in Codex, no new browser or automatic installation. Actual image inspection remains required.
+- Remaining voice STT, safe workspace explorer, platform acceptance and bottom key-layout mockups are tracked separately in the same 0.6.0 development package; not a publish-ready release.
+
 ## [0.5.6-dev.1] - 2026-12-05
 
 ### Channel reconciliation
