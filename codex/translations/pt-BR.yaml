@@ -1,4 +1,12 @@
 configuration:
+  visual_qa_policy:
+    name: Política de validação visual
+    description: >-
+      auto: para alterações no painel/interface; manual: sob solicitação; disabled: desativada. Requer um mecanismo de captura autorizado.
+  visual_qa_puppet_host:
+    name: Nome de host interno do Puppet
+    description: >-
+      Opcional. Instale o Puppet de balloob/home-assistant-addons e configure o token do HA nele. Nome interno, ex. 0f1cc410-puppet; sem URL, porta ou token. Sem instalação ou reinício automático.
   enable_mcp:
     name: Habilitar MCP do Home Assistant
     description: >-

@@ -38,6 +38,8 @@ map:
     path: /app_configs
 options:
   enable_mcp: true
+  visual_qa_policy: auto
+  visual_qa_puppet_host: ""
   terminal_font_size: 14
   terminal_theme: dark
   working_directory: /homeassistant
@@ -55,6 +57,8 @@ options:
   environment_variables: []
 schema:
   enable_mcp: bool
+  visual_qa_policy: list(auto|manual|disabled)
+  visual_qa_puppet_host: str?
   terminal_font_size: int(10,24)
   terminal_theme: list(dark|light)
   working_directory: str

@@ -1,4 +1,12 @@
 configuration:
+  visual_qa_policy:
+    name: Visual QA policy
+    description: >-
+      auto: for dashboard/frontend changes; manual: on request; disabled: off. Requires a separately authorized screenshot backend.
+  visual_qa_puppet_host:
+    name: Internal Puppet hostname
+    description: >-
+      Optional. Install Puppet from balloob/home-assistant-addons and configure its HA token there. Internal hostname, e.g. 0f1cc410-puppet; no URL, port or token. No automatic installation or restart.
   enable_mcp:
     name: Enable Home Assistant MCP
     description: >-

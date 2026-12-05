@@ -1,4 +1,12 @@
 configuration:
+  visual_qa_policy:
+    name: Visuelle Abnahmerichtlinie
+    description: >-
+      auto: bei Dashboard-/Frontend-Änderungen; manual: auf Anforderung; disabled: deaktiviert. Erfordert separat autorisiertes Screenshot-Backend.
+  visual_qa_puppet_host:
+    name: Interner Puppet-Hostname
+    description: >-
+      Optional. Installiere Puppet aus balloob/home-assistant-addons und konfiguriere dort einen HA-Token. Interner Hostname, z. B. 0f1cc410-puppet; kein URL, Port oder Token. Kein automatischer Installations- oder Neustartvorgang.
   enable_mcp:
     name: Home-Assistant-MCP aktivieren
     description: >-
