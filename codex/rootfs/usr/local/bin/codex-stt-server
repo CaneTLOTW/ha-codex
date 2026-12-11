@@ -1,0 +1,210 @@
+#!/usr/bin/env python3
+"""Optional HA STT bridge, root-private Unix socket, one bounded job at a time.
+
+The only network destination is the configured HA STT provider via Supervisor.
+No browser-provided URL, token, command or path, no audio/transcript logging,
+no audio file on disk. No automatic microphone or provider setup.
+"""
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import socket
+import struct
+import sys
+import threading
+import time
+from urllib.parse import quote
+
+OPTIONS = Path("/data/options.json")
+TOKEN = Path("/tmp/codex/ha-token")
+PROVIDER_RE = re.compile(r"(?:stt\.)?[a-z0-9_]{1,128}")
+LANGUAGE_RE = re.compile(r"[a-zA-Z]{2,3}(?:[-_][a-zA-Z0-9]{2,8}){0,2}")
+ID_RE = re.compile(rb"[0-9a-f]{32}")
+MAX_AUDIO = 16000 * 2 * 60
+MAX_REQUEST = 34 + 64 + MAX_AUDIO
+MAX_JSON = 65536
+MAX_TEXT = 16000
+RESULT_TTL = 90
+
+def parse_request(data):
+    if not isinstance(data, bytes) or len(data) < 33 or not ID_RE.fullmatch(data[1:33]):
+        raise ValueError("invalid request")
+    op, ident = chr(data[0]), data[1:33].decode("ascii")
+    if op in ("p", "c") and len(data) == 33:
+        return op, ident, "", b""
+    if op != "s" or len(data) < 36:
+        raise ValueError("invalid operation")
+    size = data[33]
+    if not 1 <= size <= 64 or len(data) < 34 + size + 2:
+        raise ValueError("invalid language length")
+    language = data[34:34+size].decode("ascii")
+    audio = data[34+size:]
+    if not LANGUAGE_RE.fullmatch(language) or len(audio) > MAX_AUDIO or len(audio) % 2:
+        raise ValueError("invalid language or PCM")
+    return op, ident, language, audio
+
+def bounded_json(token, provider, method, audio=None, language=None, factory=http.client.HTTPConnection):
+    if not PROVIDER_RE.fullmatch(provider):
+        raise ValueError("invalid configured provider")
+    if method not in ("GET", "POST"):
+        raise ValueError("invalid method")
+    headers = {"Authorization": "Bearer " + token, "Accept": "application/json", "Connection": "close"}
+    if method == "POST":
+        if not isinstance(audio, bytes) or not 2 <= len(audio) <= MAX_AUDIO or len(audio) % 2 or not LANGUAGE_RE.fullmatch(language or ""):
+            raise ValueError("invalid audio")
+        headers.update({"Content-Type": "audio/wav",
+                        "X-Speech-Content": "format=wav; codec=pcm; sample_rate=16000; bit_rate=16; channel=1; language=" + language})
+    conn = factory("supervisor", 80, timeout=25)
+    try:
+        # HTTPConnection does not follow redirects or use proxy environment.
+        conn.request(method, "/core/api/stt/" + quote(provider, safe=""), body=audio, headers=headers)
+        response = conn.getresponse()
+        if response.status != 200:
+            raise ValueError("provider unavailable")
+        raw = response.read(MAX_JSON + 1)
+        if len(raw) > MAX_JSON:
+            raise ValueError("provider response too large")
+        result = json.loads(raw)
+        if not isinstance(result, dict):
+            raise ValueError("invalid provider response")
+        return result
+    finally:
+        conn.close()
+
+def select_language(info, requested):
+    if not LANGUAGE_RE.fullmatch(requested):
+        raise ValueError("invalid requested language")
+    def normal(s):
+        return s.lower().replace("_", "-")
+    languages = info.get("languages")
+    if not isinstance(languages, list):
+        raise ValueError("provider language metadata unavailable")
+    supported = [s for s in languages if isinstance(s, str) and LANGUAGE_RE.fullmatch(s)]
+    candidates = (normal(requested), normal(requested).split("-")[0])
+    selected = next((s for key in candidates for s in supported if normal(s) == key), None)
+    if selected is None:
+        raise ValueError("provider language unsupported")
+    for key, value in (("formats", "wav"), ("codecs", "pcm"), ("sample_rates", 16000),
+                       ("bit_rates", 16), ("channels", 1)):
+        if not isinstance(info.get(key), list) or value not in info[key]:
+            raise ValueError("provider requires different audio format")
+    return selected
+
+def transcribe(token, provider, language, audio, request=bounded_json):
+    info = request(token, provider, "GET")
+    selected = select_language(info, language)
+    result = request(token, provider, "POST", audio, selected)
+    text = result.get("text")
+    if result.get("result") != "success" or not isinstance(text, str) or len(text) > MAX_TEXT:
+        raise ValueError("transcription unavailable")
+    # Reject terminal escape/control characters before any text is delivered.
+    return "".join(ch if not (ord(ch) < 32 or 127 <= ord(ch) <= 159) else " " for ch in text).strip()
+
+class JobManager:
+    def __init__(self, worker, clock=time.monotonic):
+        self.worker = worker
+        self.clock = clock
+        self.lock = threading.Lock()
+        self.job = None
+
+    def _expire(self):
+        if self.job is not None and self.job["done"] and self.clock() - self.job["finished"] > RESULT_TTL:
+            self.job = None
+
+    def _run(self, job, language, audio):
+        try:
+            text = self.worker(language, audio)
+            status = "done"
+        except Exception:
+            text, status = "", "failed"
+        with self.lock:
+            # Cancellation never promises abort of an already sent HA request.
+            job["done"] = True
+            job["finished"] = self.clock()
+            job["status"] = "cancelled" if job["cancelled"] else status
+            job["text"] = "" if job["cancelled"] else text
+
+    def request(self, data):
+        op, ident, language, audio = parse_request(data)
+        with self.lock:
+            self._expire()
+            job = self.job
+            if op == "s":
+                if job is not None and not job["done"]:
+                    return {"id": ident, "status": "busy"}
+                # Do not silently drop another completed user's unread result.
+                if job is not None:
+                    return {"id": ident, "status": "busy"}
+                job = {"id": ident, "done": False, "cancelled": False, "status": "pending", "text": "", "finished": 0}
+                self.job = job
+                try:
+                    threading.Thread(target=self._run, args=(job, language, audio), daemon=True).start()
+                except RuntimeError:
+                    self.job = None
+                    return {"id": ident, "status": "failed"}
+                return {"id": ident, "status": "pending"}
+            if job is None or job["id"] != ident:
+                return {"id": ident, "status": "unknown"}
+            if op == "c":
+                job["cancelled"] = True
+                job["text"] = ""
+                if job["done"]:
+                    self.job = None
+                return {"id": ident, "status": "cancelled"}
+            if not job["done"]:
+                return {"id": ident, "status": "pending"}
+            self.job = None
+            return {"id": ident, "status": job["status"], "text": job["text"]}
+
+def receive(conn):
+    deadline = time.monotonic() + 1.5
+    data = bytearray()
+    while len(data) <= MAX_REQUEST:
+        left = deadline - time.monotonic()
+        if left <= 0:
+            raise TimeoutError("request timeout")
+        conn.settimeout(left)
+        chunk = conn.recv(min(65536, MAX_REQUEST + 1 - len(data)))
+        if not chunk:
+            return bytes(data)
+        data.extend(chunk)
+    raise ValueError("request too large")
+
+def main():
+    if os.geteuid() != 0 or len(sys.argv) != 2:
+        raise SystemExit("STT bridge requires App startup")
+    path = Path(sys.argv[1])
+    if path.name != "socket" or path.parent.parent != Path("/tmp/codex") or not path.parent.name.startswith("stt."):
+        raise SystemExit("invalid startup socket")
+    if path.exists() or path.is_symlink() or path.parent.is_symlink():
+        raise SystemExit("refusing existing socket")
+    opts = json.loads(OPTIONS.read_text())
+    provider = opts.get("voice_stt_provider", "")
+    token = TOKEN.read_text().strip()
+    if not isinstance(provider, str) or not PROVIDER_RE.fullmatch(provider) or not token:
+        raise SystemExit("STT provider not configured")
+    manager = JobManager(lambda language, audio: transcribe(token, provider, language, audio))
+    os.umask(0o077)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        listener.bind(str(path))
+        listener.listen(3)
+        while True:
+            conn, _ = listener.accept()
+            with conn:
+                try:
+                    _, uid, _ = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+                    if uid != 0:
+                        continue
+                    data = receive(conn)
+                    result = manager.request(data)
+                    payload = json.dumps(result, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+                    conn.settimeout(1)
+                    conn.sendall(payload)
+                except (OSError, ValueError, TypeError):
+                    # Never log audio, transcript or credentials.
+                    continue
+
+if __name__ == "__main__":
+    main()

@@ -1,4 +1,8 @@
 configuration:
+  voice_stt_provider:
+    name: Home-Assistant-STT-Anbieter
+    description: >-
+      Optional: z. B. stt.faster_whisper. Leer deaktiviert HA-STT. Audio wird erst auf ausdrückliche Aufnahme und Transkription an diesen Anbieter gesendet; Anbieter kann cloudbasiert sein.
   workspace_explorer_enabled:
     name: Datei-Explorer aktivieren
     description: >-

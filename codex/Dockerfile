@@ -170,6 +170,7 @@ RUN chmod +x \
     /usr/local/bin/codex-visual-config \
     /usr/local/bin/codex-workspace-inspect \
     /usr/local/bin/codex-workspace-server \
+    /usr/local/bin/codex-stt-server \
     /usr/local/bin/codex-session \
     /usr/local/bin/codex-remote-control \
     /usr/local/bin/codex-start \

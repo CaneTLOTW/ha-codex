@@ -1,4 +1,8 @@
 configuration:
+  voice_stt_provider:
+    name: Proveedor STT de Home Assistant
+    description: >-
+      Opcional, p. ej. stt.faster_whisper. Vacío desactiva HA STT. Audio enviado solo tras grabación y transcripción explícitas; proveedor puede usar la nube.
   workspace_explorer_enabled:
     name: Activar explorador de archivos
     description: >-

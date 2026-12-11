@@ -1,4 +1,8 @@
 configuration:
+  voice_stt_provider:
+    name: Home Assistant STT provider
+    description: >-
+      Optional e.g. stt.faster_whisper. Empty disables HA STT. Audio goes to this provider only after explicit recording and transcription; the provider may be cloud-based.
   workspace_explorer_enabled:
     name: Enable workspace explorer
     description: >-

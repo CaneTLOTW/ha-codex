@@ -15,6 +15,10 @@
 #define CODEX_WORKSPACE_ERROR '9'
 #define CODEX_WORKSPACE_REQ_MAX 4096u
 #define CODEX_WORKSPACE_RES_MAX (512u * 1024u)
+#define CODEX_STT_REQUEST 'A'
+#define CODEX_STT_REPLY 'A'
+#define CODEX_STT_ERROR 'B'
+#define CODEX_STT_REQ_MAX (34u + 64u + 16000u * 2u * 60u)
 
 static long long codex_ws_now_ms(void) {
   struct timespec ts;
@@ -36,12 +40,12 @@ static int codex_ws_wait(int fd, short events, long long deadline) {
 
 /* Called only after ttyd authentication and process creation. Hard deadline:
  * a stalled helper cannot indefinitely block the terminal event loop. */
-static size_t codex_workspace_query(const unsigned char *request, size_t length,
-                                    unsigned char *out, size_t capacity) {
-  const char *path = getenv("CODEX_WORKSPACE_SOCKET");
+static size_t codex_local_query(const char *path, size_t max_request,
+                                const unsigned char *request, size_t length,
+                                unsigned char *out, size_t capacity) {
   struct sockaddr_un addr = {0};
   if (!path || !*path || strlen(path) >= sizeof(addr.sun_path) ||
-      !request || length == 0 || length > CODEX_WORKSPACE_REQ_MAX ||
+      !request || length == 0 || length > max_request ||
       capacity < CODEX_WORKSPACE_RES_MAX + 1) return 0;
   int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
   if (fd < 0) return 0;
@@ -78,5 +82,16 @@ static size_t codex_workspace_query(const unsigned char *request, size_t length,
 fail:
   close(fd);
   return 0;
+}
+static size_t codex_workspace_query(const unsigned char *request, size_t length,
+                                    unsigned char *out, size_t capacity) {
+  return codex_local_query(getenv("CODEX_WORKSPACE_SOCKET"), CODEX_WORKSPACE_REQ_MAX,
+                           request, length, out, capacity);
+}
+
+static size_t codex_stt_query(const unsigned char *request, size_t length,
+                              unsigned char *out, size_t capacity) {
+  return codex_local_query(getenv("CODEX_STT_SOCKET"), CODEX_STT_REQ_MAX,
+                           request, length, out, capacity);
 }
 #endif

@@ -416,6 +416,9 @@ ttyd_args=(
 # Fresh private socket path avoids stale or attacker-chosen endpoints.
 workspace_pid=""
 workspace_dir=""
+unset CODEX_WORKSPACE_SOCKET CODEX_STT_SOCKET
+stt_pid=""
+stt_dir=""
 workspace_enabled="$(jq -r '.workspace_explorer_enabled == true' /data/options.json)"
 if [[ "$workspace_enabled" == "true" ]]; then
   workspace_dir="$(mktemp -d /tmp/codex-workspace.XXXXXXXX)"
@@ -440,10 +443,35 @@ if [[ "$workspace_enabled" == "true" ]]; then
     workspace_dir=""
   fi
 fi
+# Configured provider only; root-private broker holds the existing token,
+# not the browser, terminal user or unprivileged workspace service.
+voice_provider="$(jq -r '.voice_stt_provider // ""' /data/options.json)"
+if [[ "$voice_provider" =~ ^(stt\.)?[a-z0-9_]{1,128}$ && -s "$CODEX_SUPERVISOR_TOKEN_FILE" ]]; then
+  stt_dir="$(mktemp -d /tmp/codex/stt.XXXXXXXX)"
+  chmod 700 "$stt_dir"
+  export CODEX_STT_SOCKET="$stt_dir/socket"
+  env -i PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/python3 -I /usr/local/bin/codex-stt-server "$CODEX_STT_SOCKET" &
+  stt_pid=$!
+  for _ in {1..20}; do
+    [[ -S "$CODEX_STT_SOCKET" ]] && break
+    kill -0 "$stt_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [[ ! -S "$CODEX_STT_SOCKET" ]]; then
+    echo '[WARN] HA STT unavailable; browser dictation remains enabled.' >&2
+    kill "$stt_pid" 2>/dev/null || true
+    wait "$stt_pid" 2>/dev/null || true
+    stt_pid=""
+    unset CODEX_STT_SOCKET
+    rm -rf -- "$stt_dir"
+    stt_dir=""
+  fi
+fi
 ttyd_args=(-t "enableCodexWorkspace=$(if [[ -n "$workspace_pid" ]]; then echo true; else echo false; fi)" "${ttyd_args[@]}")
+ttyd_args=(-t "enableCodexHAStt=$(if [[ -n "$stt_pid" ]]; then echo true; else echo false; fi)" "${ttyd_args[@]}")
 
 # Keep the existing ttyd-as-main-process behavior while both optional services are disabled.
-if [[ "$remote_control_enabled" != "true" && -z "$workspace_pid" ]]; then
+if [[ "$remote_control_enabled" != "true" && -z "$workspace_pid" && -z "$stt_pid" ]]; then
   exec ttyd "${ttyd_args[@]}"
 fi
 
@@ -459,13 +487,14 @@ ttyd_pid=$!
 
 stop_children() {
   trap - TERM INT HUP
-  for pid in "$remote_control_pid" "$workspace_pid" "$ttyd_pid"; do
+  for pid in "$remote_control_pid" "$workspace_pid" "$stt_pid" "$ttyd_pid"; do
     [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
   done
-  for pid in "$remote_control_pid" "$workspace_pid" "$ttyd_pid"; do
+  for pid in "$remote_control_pid" "$workspace_pid" "$stt_pid" "$ttyd_pid"; do
     [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
   done
   [[ -n "$workspace_dir" ]] && rm -rf -- "$workspace_dir" || true
+  [[ -n "$stt_dir" ]] && rm -rf -- "$stt_dir" || true
 }
 trap 'stop_children; exit 143' TERM INT HUP
 ttyd_status=0
