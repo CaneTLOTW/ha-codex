@@ -38,6 +38,7 @@ map:
     path: /app_configs
 options:
   enable_mcp: true
+  workspace_explorer_enabled: false
   visual_qa_policy: manual
   visual_qa_setup: manual
   visual_qa_puppet_host: ""
@@ -62,6 +63,7 @@ options:
   environment_variables: []
 schema:
   enable_mcp: bool
+  workspace_explorer_enabled: bool
   visual_qa_policy: list(auto|manual|disabled)
   visual_qa_setup: list(manual|detect|assisted)
   visual_qa_puppet_host: str?

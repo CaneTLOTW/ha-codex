@@ -412,23 +412,60 @@ ttyd_args=(
   /usr/local/bin/codex-session
 )
 
-# Keep the existing ttyd-as-main-process behavior while disabled.
-if [[ "$remote_control_enabled" != "true" ]]; then
+# Optional workspace browser, strictly unprivileged and no TCP listener.
+# Fresh private socket path avoids stale or attacker-chosen endpoints.
+workspace_pid=""
+workspace_dir=""
+workspace_enabled="$(jq -r '.workspace_explorer_enabled == true' /data/options.json)"
+if [[ "$workspace_enabled" == "true" ]]; then
+  workspace_dir="$(mktemp -d /tmp/codex-workspace.XXXXXXXX)"
+  chown 22000:0 "$workspace_dir"
+  chmod 700 "$workspace_dir"
+  export CODEX_WORKSPACE_SOCKET="$workspace_dir/socket"
+  su-exec 22000:0 env -i PATH=/usr/local/bin:/usr/bin:/bin \
+    /usr/local/bin/python3 -I /usr/local/bin/codex-workspace-server "$CODEX_WORKSPACE_SOCKET" &
+  workspace_pid=$!
+  for _ in {1..20}; do
+    [[ -S "$CODEX_WORKSPACE_SOCKET" ]] && break
+    kill -0 "$workspace_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [[ ! -S "$CODEX_WORKSPACE_SOCKET" ]]; then
+    echo '[WARN] Workspace explorer unavailable; terminal remains enabled.' >&2
+    kill "$workspace_pid" 2>/dev/null || true
+    wait "$workspace_pid" 2>/dev/null || true
+    workspace_pid=""
+    unset CODEX_WORKSPACE_SOCKET
+    rm -rf -- "$workspace_dir"
+    workspace_dir=""
+  fi
+fi
+ttyd_args=(-t "enableCodexWorkspace=$(if [[ -n "$workspace_pid" ]]; then echo true; else echo false; fi)" "${ttyd_args[@]}")
+
+# Keep the existing ttyd-as-main-process behavior while both optional services are disabled.
+if [[ "$remote_control_enabled" != "true" && -z "$workspace_pid" ]]; then
   exec ttyd "${ttyd_args[@]}"
 fi
 
 # With Remote Control enabled, supervise both processes. ttyd controls the
 # App lifetime; the optional remote-control sidecar can fail independently.
-/usr/local/bin/codex-remote-control &
-remote_control_pid=$!
+remote_control_pid=""
+if [[ "$remote_control_enabled" == "true" ]]; then
+  /usr/local/bin/codex-remote-control &
+  remote_control_pid=$!
+fi
 ttyd "${ttyd_args[@]}" &
 ttyd_pid=$!
 
 stop_children() {
   trap - TERM INT HUP
-  kill -TERM "$remote_control_pid" "$ttyd_pid" 2>/dev/null || true
-  wait "$remote_control_pid" 2>/dev/null || true
-  wait "$ttyd_pid" 2>/dev/null || true
+  for pid in "$remote_control_pid" "$workspace_pid" "$ttyd_pid"; do
+    [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+  done
+  for pid in "$remote_control_pid" "$workspace_pid" "$ttyd_pid"; do
+    [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+  done
+  [[ -n "$workspace_dir" ]] && rm -rf -- "$workspace_dir" || true
 }
 trap 'stop_children; exit 143' TERM INT HUP
 ttyd_status=0

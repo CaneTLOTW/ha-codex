@@ -1,4 +1,8 @@
 configuration:
+  workspace_explorer_enabled:
+    name: Enable workspace explorer
+    description: >-
+      Optional read-only access to custom_components and www over existing Ingress. No additional network port.
   visual_qa_setup:
     name: Puppet setup
     description: >-

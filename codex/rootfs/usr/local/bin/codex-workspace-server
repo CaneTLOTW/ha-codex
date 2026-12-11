@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""Private Unix-socket bridge for the read-only workspace inspector.
+
+No TCP listener, HA credentials, shell execution or root file access.
+Only the root ttyd broker may connect. Every request is bounded.
+"""
+import json
+import os
+from pathlib import Path
+import runpy
+import socket
+import struct
+import sys
+import time
+
+INSPECT = "/usr/local/bin/codex-workspace-inspect"
+MAX_REQUEST = 4096
+MAX_RESPONSE = 512 * 1024
+api = runpy.run_path(INSPECT) if Path(INSPECT).is_file() else {}
+
+
+def dispatch(request, inspector=None):
+    inspector = api if inspector is None else inspector
+    if not isinstance(request, dict) or set(request) != {"id", "root", "op", "path"}:
+        raise ValueError("invalid request")
+    ident = request["id"]
+    if not isinstance(ident, str) or len(ident) != 32 or any(ch not in "0123456789abcdef" for ch in ident):
+        raise ValueError("invalid request id")
+    scope, op, path = request["root"], request["op"], request["path"]
+    if scope not in ("components", "www") or op not in ("list", "preview", "recent"):
+        raise ValueError("unsupported operation")
+    if not isinstance(path, str) or (op == "recent" and path != ""):
+        raise ValueError("invalid path")
+    try:
+        with inspector["open_root"](scope) as root:
+            if op == "list":
+                result = inspector["listing"](root, path)
+            elif op == "preview":
+                result = inspector["preview"](root, path)
+            else:
+                result = inspector["recent"](root)
+        return {"id": ident, "status": "OK", "root": scope, "op": op, **result}
+    except (OSError, ValueError):
+        return {"id": ident, "status": "BLOCKED", "reason": "unavailable or outside permitted source scope"}
+
+
+def read_request(conn):
+    deadline = time.monotonic() + 1
+    data = bytearray()
+    while len(data) <= MAX_REQUEST:
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            raise TimeoutError("request timeout")
+        conn.settimeout(remaining)
+        chunk = conn.recv(min(4096, MAX_REQUEST + 1 - len(data)))
+        if not chunk:
+            return bytes(data)
+        data.extend(chunk)
+    raise ValueError("request too large")
+
+
+def handle(conn, inspector=None):
+    # SO_PEERCRED is a kernel-supplied identity on Linux, not a client header.
+    _pid, uid, _gid = struct.unpack("3i", conn.getsockopt(socket.SOL_SOCKET, socket.SO_PEERCRED, 12))
+    if uid != 0:
+        return
+    try:
+        request = json.loads(read_request(conn))
+        response = dispatch(request, inspector)
+        data = json.dumps(response, ensure_ascii=True, separators=(",", ":")).encode("ascii")
+        if len(data) > MAX_RESPONSE:
+            data = json.dumps({"id": response["id"], "status": "BLOCKED", "reason": "response exceeds limit"}).encode("ascii")
+        conn.settimeout(1)
+        conn.sendall(data)
+    except (OSError, ValueError, TypeError, RecursionError):
+        # No request or file contents in logs, no traceback sent to browser.
+        return
+
+
+def main():
+    if os.geteuid() != 22000 or len(sys.argv) != 2:
+        raise SystemExit("workspace bridge requires unprivileged App startup")
+    path = Path(sys.argv[1])
+    if path.name != "socket" or path.parent.parent != Path("/tmp") or not path.parent.name.startswith("codex-workspace."):
+        raise SystemExit("invalid startup socket")
+    if path.exists() or path.is_symlink() or path.parent.is_symlink():
+        raise SystemExit("refusing existing socket")
+    os.umask(0o077)
+    with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as listener:
+        listener.bind(str(path))
+        listener.listen(3)
+        while True:
+            conn, _ = listener.accept()
+            with conn:
+                handle(conn)
+
+
+if __name__ == "__main__":
+    main()

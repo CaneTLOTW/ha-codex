@@ -1,4 +1,8 @@
 configuration:
+  workspace_explorer_enabled:
+    name: Datei-Explorer aktivieren
+    description: >-
+      Optionaler lesender Zugriff auf custom_components und www über die vorhandene Ingress-Verbindung. Kein zusätzlicher Netzwerkport.
   visual_qa_setup:
     name: Puppet-Einrichtung
     description: >-

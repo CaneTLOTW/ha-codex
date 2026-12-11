@@ -1,4 +1,8 @@
 configuration:
+  workspace_explorer_enabled:
+    name: Ativar explorador de arquivos
+    description: >-
+      Acesso opcional somente leitura a custom_components e www pelo Ingress. Sem porta adicional.
   visual_qa_setup:
     name: Configuração do Puppet
     description: >-
