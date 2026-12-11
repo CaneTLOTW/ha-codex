@@ -1,4 +1,8 @@
 configuration:
+  terminal_statusline:
+    name: Terminal-Statuszeile
+    description: >-
+      compact: Modell, Kontext, Kontingent, Tokens; extended: zusätzlich Aufgabenfortschritt, Agentenstatus und verfügbare Verbrauchsschätzungen; native: keine App-Vorgabe. Eigene Codex-Einstellungen haben Vorrang.
   voice_stt_provider:
     name: Home-Assistant-STT-Anbieter
     description: >-

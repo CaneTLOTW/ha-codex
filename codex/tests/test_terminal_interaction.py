@@ -1,4 +1,6 @@
 """Regression guards for the native footer and mobile gesture routing."""
+import json
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -24,6 +26,34 @@ class TerminalInteractionTests(unittest.TestCase):
                     run = subprocess.run([sys.executable, str(MERGE), str(cfg), "gpt-5.6-sol", "false"], capture_output=True, text=True)
                     self.assertEqual(run.returncode, 0, run.stderr)
                     self.assertEqual(tomllib.loads(cfg.read_text())["tui"]["status_line"], expected)
+
+    def test_native_footer_app_presets_and_user_overrides(self):
+        api = runpy.run_path(str(MERGE))
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            managed = root / "mcp-servers.json"
+            preset = root / "terminal-statusline.json"
+            config, metadata = {}, {}
+            def apply(mode):
+                preset.write_text(json.dumps({"mode": mode}))
+                api["merge_statusline"](config, metadata, managed)
+            apply("compact")
+            self.assertEqual(config["tui"]["status_line"], api["STATUSLINE_PRESETS"]["compact"])
+            apply("extended")
+            self.assertIn("task-progress", config["tui"]["status_line"])
+            self.assertIn("thread-credits", config["tui"]["status_line"])
+            apply("native")
+            self.assertNotIn("tui", config)
+            apply("extended")
+            config["tui"]["status_line"] = []
+            apply("compact")
+            self.assertEqual(config["tui"]["status_line"], [])
+            apply("native")
+            self.assertEqual(config["tui"]["status_line"], [])
+            config["tui"] = {"status_line_provider": {"name": "custom"}}
+            apply("extended")
+            self.assertNotIn("status_line", config["tui"])
+            self.assertEqual(config["tui"]["status_line_provider"], {"name": "custom"})
 
     def test_touch_is_continuous_not_page_key_input(self):
         patch = PATCH.read_text()

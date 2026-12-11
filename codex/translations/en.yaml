@@ -1,4 +1,8 @@
 configuration:
+  terminal_statusline:
+    name: Terminal status line
+    description: >-
+      compact: model, context, quota, tokens; extended: adds task progress, agent run state and available usage estimates; native: no App preset. User Codex settings take precedence.
   voice_stt_provider:
     name: Home Assistant STT provider
     description: >-

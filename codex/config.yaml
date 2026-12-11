@@ -47,6 +47,7 @@ options:
   visual_qa_effort: low
   visual_qa_profile: standard
   visual_qa_escalate: false
+  terminal_statusline: compact
   terminal_font_size: 14
   terminal_theme: dark
   working_directory: /homeassistant
@@ -73,6 +74,7 @@ schema:
   visual_qa_effort: list(low|medium|high)
   visual_qa_profile: list(economy|standard|intensive)
   visual_qa_escalate: bool
+  terminal_statusline: list(compact|extended|native)
   terminal_font_size: int(10,24)
   terminal_theme: list(dark|light)
   working_directory: str

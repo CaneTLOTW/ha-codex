@@ -142,3 +142,27 @@ jobs:
           curl -fsS http://127.0.0.1:17681/ >/dev/null
           cp codex/tests/browser/terminal-smoke.mjs /tmp/codex-browser-qa/
           node /tmp/codex-browser-qa/terminal-smoke.mjs
+
+  build-aarch64:
+    # Same native arm64 runner already used by the Deployment publish workflow.
+    runs-on: ubuntu-24.04-arm
+    needs: validate
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build aarch64 App image
+        run: |
+          docker build \
+            --build-arg BUILD_ARCH=aarch64 \
+            --build-arg BUILD_VERSION="$(sed -nE 's/^version:[[:space:]]*"?([^"]+)"?[[:space:]]*$/\1/p' codex/config.yaml)" \
+            -t ha-codex-validation-arm64 \
+            codex
+
+      - name: Verify native runtime and broker executables
+        run: |
+          docker run --rm --entrypoint /bin/bash ha-codex-validation-arm64 -ec '
+            test "$(uname -m)" = aarch64
+            codex --version
+            ttyd --version
+            python3 -m py_compile /usr/local/bin/codex-workspace-inspect /usr/local/bin/codex-workspace-server /usr/local/bin/codex-stt-server /usr/local/bin/codex-visual-config /usr/local/bin/codex-visual-qa
+          '

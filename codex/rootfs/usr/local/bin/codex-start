@@ -137,6 +137,13 @@ chmod 644 "$CODEX_MANAGED_ROOT/addons-access"
 chown 0:0 "$CODEX_MCP_CONFIG"
 chown 22000:0 "$CODEX_MCP_ENVIRONMENT"
 chmod 644 "$CODEX_MCP_CONFIG"
+
+# Native Codex footer presets, independent of the model and permissions.
+statusline_mode="$(jq -r '.terminal_statusline // "compact"' /data/options.json)"
+case "$statusline_mode" in compact|extended|native) ;; *) statusline_mode=native ;; esac
+jq -n --arg mode "$statusline_mode" '{mode:$mode}' > "$CODEX_MANAGED_ROOT/terminal-statusline.json"
+chown 0:0 "$CODEX_MANAGED_ROOT/terminal-statusline.json"
+chmod 644 "$CODEX_MANAGED_ROOT/terminal-statusline.json"
 chmod 600 "$CODEX_MCP_ENVIRONMENT"
 
 if [[ -d /homeassistant/.codex-home && ! -d "$CODEX_STATE_ROOT/legacy-global-home" ]]; then

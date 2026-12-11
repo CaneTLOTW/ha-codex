@@ -211,6 +211,56 @@ def merge_visual_role(config, metadata, managed_mcp_path):
         config.pop("agents", None)
 
 
+STATUSLINE_PRESETS = {
+    "compact": ["model-with-reasoning", "context-used", "five-hour-limit",
+                "weekly-limit", "total-input-tokens", "total-output-tokens"],
+    "extended": ["model-with-reasoning", "run-state", "task-progress",
+                 "context-used", "five-hour-limit", "weekly-limit",
+                 "total-input-tokens", "total-output-tokens", "thread-credits",
+                 "estimated-thread-cost"],
+}
+
+def merge_statusline(config, metadata, managed_mcp_path):
+    """Native CLI statusline only; never overwrite a user-selected footer."""
+    mode = "compact"
+    if managed_mcp_path is not None:
+        try:
+            value = json.loads((managed_mcp_path.parent / "terminal-statusline.json").read_text())
+            candidate = value.get("mode") if isinstance(value, dict) else None
+            mode = candidate if candidate in ("compact", "extended", "native") else "native"
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            mode = "native"
+    desired = STATUSLINE_PRESETS.get(mode)
+    key = "managed_statusline"
+    previous = metadata.get(key)
+    tui = config.get("tui")
+    if tui is None and desired is not None:
+        tui = config.setdefault("tui", {})
+    if not isinstance(tui, dict):
+        metadata.pop(key, None)
+        return
+    existing = tui.get("status_line")
+    owned = isinstance(previous, list) and existing == previous
+    if "status_line_provider" in tui:
+        # A custom provider takes precedence; remove only our own unused list.
+        if owned:
+            tui.pop("status_line", None)
+        metadata.pop(key, None)
+    elif desired is None:
+        if owned:
+            tui.pop("status_line", None)
+        metadata.pop(key, None)
+    elif "status_line" not in tui or owned:
+        tui["status_line"] = list(desired)
+        metadata[key] = list(desired)
+    else:
+        metadata.pop(key, None)
+    if not tui:
+        config.pop("tui", None)
+
+
 def main():
     if len(sys.argv) not in (4, 5, 6, 7):
         print(
@@ -252,15 +302,7 @@ def main():
 
     merge_visual_role(config, metadata, managed_mcp_path)
 
-    # Use the pinned CLI's native footer rather than parsing terminal output.
-    # Respect existing presets, explicit [] and custom MCP providers.
-    tui = config.setdefault("tui", {})
-    if isinstance(tui, dict) and "status_line" not in tui and "status_line_provider" not in tui:
-        tui["status_line"] = [
-            "model-with-reasoning", "context-used",
-            "five-hour-limit", "weekly-limit",
-            "total-input-tokens", "total-output-tokens",
-        ]
+    merge_statusline(config, metadata, managed_mcp_path)
 
     previous_managed_model = metadata.get("managed_model")
     if default_model:

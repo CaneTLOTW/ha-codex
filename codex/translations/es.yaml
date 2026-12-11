@@ -1,4 +1,8 @@
 configuration:
+  terminal_statusline:
+    name: Línea de estado del terminal
+    description: >-
+      compact: modelo, contexto, cuota y tokens; extended: progreso, estado y estimaciones disponibles; native: sin valor de la App. Se conserva la configuración del usuario.
   voice_stt_provider:
     name: Proveedor STT de Home Assistant
     description: >-
