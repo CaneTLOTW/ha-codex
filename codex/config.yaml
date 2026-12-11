@@ -47,7 +47,7 @@ options:
   visual_qa_effort: low
   visual_qa_profile: standard
   visual_qa_escalate: false
-  terminal_statusline: compact
+  terminal_statusline: native
   terminal_font_size: 14
   terminal_theme: dark
   working_directory: /homeassistant

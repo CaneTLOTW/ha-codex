@@ -213,16 +213,16 @@ def merge_visual_role(config, metadata, managed_mcp_path):
 
 STATUSLINE_PRESETS = {
     "compact": ["model-with-reasoning", "context-used", "five-hour-limit",
-                "weekly-limit", "total-input-tokens", "total-output-tokens"],
+                "weekly-limit", "used-tokens", "total-input-tokens", "total-output-tokens"],
     "extended": ["model-with-reasoning", "run-state", "task-progress",
                  "context-used", "five-hour-limit", "weekly-limit",
-                 "total-input-tokens", "total-output-tokens", "thread-credits",
+                 "used-tokens", "total-input-tokens", "total-output-tokens", "thread-credits",
                  "estimated-thread-cost"],
 }
 
 def merge_statusline(config, metadata, managed_mcp_path):
     """Native CLI statusline only; never overwrite a user-selected footer."""
-    mode = "compact"
+    mode = "native"
     if managed_mcp_path is not None:
         try:
             value = json.loads((managed_mcp_path.parent / "terminal-statusline.json").read_text())

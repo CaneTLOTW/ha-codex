@@ -15,7 +15,7 @@ MERGE = ROOT / "rootfs/usr/local/bin/codex-merge-config"
 class TerminalInteractionTests(unittest.TestCase):
     def test_native_footer_preserves_user_preset(self):
         for initial, expected in (
-            ("", ["model-with-reasoning", "context-used", "five-hour-limit", "weekly-limit", "total-input-tokens", "total-output-tokens"]),
+            ("", None),
             ('[tui]\nstatus_line = []\n', []),
             ('[tui]\nstatus_line = ["model"]\n', ["model"]),
         ):
@@ -25,7 +25,7 @@ class TerminalInteractionTests(unittest.TestCase):
                 for _ in range(2):
                     run = subprocess.run([sys.executable, str(MERGE), str(cfg), "gpt-5.6-sol", "false"], capture_output=True, text=True)
                     self.assertEqual(run.returncode, 0, run.stderr)
-                    self.assertEqual(tomllib.loads(cfg.read_text())["tui"]["status_line"], expected)
+                    self.assertEqual(tomllib.loads(cfg.read_text()).get("tui", {}).get("status_line"), expected)
 
     def test_native_footer_app_presets_and_user_overrides(self):
         api = runpy.run_path(str(MERGE))
@@ -42,6 +42,7 @@ class TerminalInteractionTests(unittest.TestCase):
             apply("extended")
             self.assertIn("task-progress", config["tui"]["status_line"])
             self.assertIn("thread-credits", config["tui"]["status_line"])
+            self.assertIn("used-tokens", config["tui"]["status_line"])
             apply("native")
             self.assertNotIn("tui", config)
             apply("extended")
