@@ -57,5 +57,28 @@ class VisualQATests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 api["fetch_image"]("puppet", "/dashboard/view", "mobile", 2000, lambda *a, **k: c)
             self.assertTrue(c.closed)
+    def test_batch_deduplication_and_no_silent_truncation(self):
+        plan = api["capture_plan"](["/dash/one", "/dash/one", "/dash/two"], None, ["desktop", "mobile"])
+        self.assertEqual(plan, [("/dash/one", "desktop"), ("/dash/one", "mobile"), ("/dash/two", "desktop"), ("/dash/two", "mobile")])
+        with self.assertRaises(ValueError):
+            api["capture_plan"](["/dash/a", "/dash/b", "/dash/c", "/dash/d"], None)
+        with self.assertRaises(ValueError):
+            api["capture_plan"](["/dash/../secret"], None)
+        self.assertEqual(api["capture_plan"](["/dash/one"], ["narrow", "narrow"]), [("/dash/one", "narrow")])
+
+    def test_batch_keeps_failed_capture_explicit_and_never_marks_pass(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            directory = Path(tmp)
+            plan = [("/dash/one", "desktop"), ("/dash/two", "mobile")]
+            def fetch(host, route, profile, wait):
+                if route.endswith("two"):
+                    raise ValueError("fixture failure")
+                return jpeg(1920, 1080)
+            rows = api["capture_batch"]({"host": "puppet"}, plan, 1000, directory, fetch)
+            self.assertEqual([r["status"] for r in rows], ["CAPTURED_NOT_INSPECTED", "BLOCKED"])
+            self.assertEqual(rows[1]["route"], "/dash/two")
+            self.assertEqual(len(list(directory.iterdir())), 1)
+            self.assertEqual(Path(rows[0]["path"]).name, "01-desktop.jpg")
+
 if __name__ == "__main__":
     unittest.main()

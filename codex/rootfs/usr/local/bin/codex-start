@@ -270,8 +270,10 @@ Puppet screenshot backend. It does not install browsers or alter HA.
 If an explicitly authorized screenshot MCP is already available, it can also
 be used. Do not register an unknown server or extract credentials.
 Verify the actual dashboard/view path with HA MCP before requesting capture.
-For example: `codex-visual-qa capture /dashboard/view` produces private temporary
-JPEGs using the selected economy/standard/intensive viewport profile.
+For example: `codex-visual-qa capture /dashboard/view /another/view` produces
+private temporary JPEGs using the selected economy/standard/intensive profile.
+One batch accepts at most three distinct affected views (maximum 12 captures);
+if more are relevant, explicitly report or split them, never omit silently.
 Use `--profile narrow` for 320x640, or repeat --profile to choose a matrix.
 Use the configured native agent role `ha_visual_qa` for image review (model and
 reasoning effort are managed separately from the main agent). Read the policy
