@@ -130,14 +130,6 @@ chmod 700 /tmp/codex
 printf '%s\n' "$addons_access" > "$CODEX_MANAGED_ROOT/addons-access"
 chmod 644 "$CODEX_MANAGED_ROOT/addons-access"
 
-# Optional Visual QA has no credentials in Codex and never installs a browser.
-visual_qa_policy="$(jq -r '.visual_qa_policy // "auto"' /data/options.json)"
-visual_qa_host="$(jq -r '.visual_qa_puppet_host // ""' /data/options.json)"
-case "$visual_qa_policy" in auto|manual|disabled) ;; *) visual_qa_policy=disabled ;; esac
-jq -n --arg policy "$visual_qa_policy" --arg host "$visual_qa_host" '{policy:$policy,host:$host}' > "$CODEX_MANAGED_ROOT/visual-qa.json"
-chown 0:0 "$CODEX_MANAGED_ROOT/visual-qa.json"
-chmod 644 "$CODEX_MANAGED_ROOT/visual-qa.json"
-
 /usr/local/bin/codex-prepare-mcp \
   /data/options.json \
   "$CODEX_MCP_CONFIG" \
@@ -170,6 +162,14 @@ fi
 printf '%s' "${SUPERVISOR_TOKEN:-}" > "$CODEX_SUPERVISOR_TOKEN_FILE"
 chmod 600 "$CODEX_SUPERVISOR_TOKEN_FILE"
 unset SUPERVISOR_TOKEN
+
+# Root startup performs optional read-only discovery, then drops to normal session behavior.
+# Failure must never block the terminal or retain stale automatic policy.
+if ! /usr/local/bin/codex-visual-config; then
+  echo '[WARN] Visual QA setup unavailable; automatic review disabled.' >&2
+  rm -f "$CODEX_MANAGED_ROOT/visual-qa.json" "$CODEX_MANAGED_ROOT/visual-qa-role.toml"
+fi
+visual_qa_policy="$(jq -r '.policy // "disabled"' "$CODEX_MANAGED_ROOT/visual-qa.json" 2>/dev/null || echo disabled)"
 
 echo "[INFO] Using image-installed Codex CLI: $(codex --version 2>/dev/null || echo unknown)"
 echo "[INFO] /addons access: ${addons_access}; effective Codex access: ${codex_permissions}"
@@ -271,10 +271,19 @@ If an explicitly authorized screenshot MCP is already available, it can also
 be used. Do not register an unknown server or extract credentials.
 Verify the actual dashboard/view path with HA MCP before requesting capture.
 For example: `codex-visual-qa capture /dashboard/view` produces private temporary
-JPEGs for desktop 1920x1080, tablet 768x1024 and mobile 390x844.
+JPEGs using the selected economy/standard/intensive viewport profile.
 Use `--profile narrow` for 320x640, or repeat --profile to choose a matrix.
-Open every image with the Codex image viewer (`view_image`); check actual
-card content, loading, overflow, clipping, navigation and responsive layout.
+Use the configured native agent role `ha_visual_qa` for image review (model and
+reasoning effort are managed separately from the main agent). Read the policy
+from `codex-visual-qa status`. Spawn ONE reviewer for the complete batch with
+only screenshot paths, expected changes and acceptance criteria; no full-history
+fork. Have it open every image with `view_image` and return compact per-view
+verdicts. Do not duplicate image review in the parent when the reviewer succeeds.
+If the role/model or vision is unavailable, or agent thread limit is reached,
+report BLOCKED/PARTIAL. Do not silently use the stronger parent model. Escalate
+only if configured, at most once and only for unclear failed views; otherwise
+ask the operator. Report actual model and available thread usage; never estimate
+exact tokens from image count. Delete private captures after reviewer finishes.
 A JPEG or HTTP success alone is NOT visual acceptance. Use PASS/PARTIAL/
 FAIL/BLOCKED with observed details, deployed version and commit. Capture
 only after separately authorized deployment; do not install or restart
@@ -288,8 +297,13 @@ EOF_VISUAL_QA
   if [[ "$visual_qa_policy" == "auto" ]]; then
     cat >> "$CODEX_MANAGED_ROOT/AGENTS.md" <<'EOF_VISUAL_QA_AUTO'
 With automatic Visual QA enabled, dashboard/Lovelace/frontend/responsive
-changes require these visual checks as part of the acceptance workflow
-whenever the affected runtime is accessible and its deployment was authorized.
+changes affecting rendered output require visual checks once per acceptance batch
+when the affected runtime is accessible and deployment was authorized. Skip docs
+and backend-only changes with no UI impact. Review only affected views, reuse
+already reviewed identical captures within that batch, and repeat only failed or
+changed views after a fix. Limit each view to one follow-up capture per batch;
+report unresolved issues rather than loop. No unattended model escalation unless
+enabled. Do not treat this policy as permission to deploy or mutate HA.
 If not yet deployed, record the visual gate as pending rather than changing
 runtime. Run status yourself before concluding that screenshots are unavailable.
 EOF_VISUAL_QA_AUTO

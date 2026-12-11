@@ -38,8 +38,13 @@ map:
     path: /app_configs
 options:
   enable_mcp: true
-  visual_qa_policy: auto
+  visual_qa_policy: manual
+  visual_qa_setup: manual
   visual_qa_puppet_host: ""
+  visual_qa_reviewer: gpt-6-luna
+  visual_qa_effort: low
+  visual_qa_profile: standard
+  visual_qa_escalate: false
   terminal_font_size: 14
   terminal_theme: dark
   working_directory: /homeassistant
@@ -58,7 +63,12 @@ options:
 schema:
   enable_mcp: bool
   visual_qa_policy: list(auto|manual|disabled)
+  visual_qa_setup: list(manual|detect|assisted)
   visual_qa_puppet_host: str?
+  visual_qa_reviewer: list(gpt-6-luna|gpt-5.6-luna|gpt-6.2-sol|inherit)
+  visual_qa_effort: list(low|medium|high)
+  visual_qa_profile: list(economy|standard|intensive)
+  visual_qa_escalate: bool
   terminal_font_size: int(10,24)
   terminal_theme: list(dark|light)
   working_directory: str

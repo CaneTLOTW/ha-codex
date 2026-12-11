@@ -1,4 +1,24 @@
 configuration:
+  visual_qa_setup:
+    name: Configuração do Puppet
+    description: >-
+      manual: configurar host; detect: detectar Puppet; assisted: link de instalação. Sem início automático.
+  visual_qa_reviewer:
+    name: Modelo de revisão
+    description: >-
+      Modelo do agente Visual QA, sujeito à disponibilidade.
+  visual_qa_effort:
+    name: Esforço de revisão
+    description: >-
+      Esforço de raciocínio do agente.
+  visual_qa_profile:
+    name: Perfil de revisão
+    description: >-
+      economy: PC/celular; standard: PC/tablet/celular; intensive: também 320px.
+  visual_qa_escalate:
+    name: Permitir escalonamento de modelo
+    description: >-
+      Permitir uma revisão mais forte se houver dúvida; caso contrário, perguntar.
   visual_qa_policy:
     name: Política de validação visual
     description: >-

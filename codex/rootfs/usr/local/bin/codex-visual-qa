@@ -29,14 +29,17 @@ def settings(path=CONFIG):
         value = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return {"policy": "disabled", "host": "", "status": "not_configured"}
+    if not isinstance(value, dict):
+        return {"policy": "disabled", "host": "", "status": "invalid_policy"}
     policy, host = value.get("policy"), value.get("host")
+    details = {key: value[key] for key in ("setup", "reviewer", "effort", "profile", "viewports", "escalate", "role", "discovery", "install_url") if key in value}
     if policy not in ("auto", "manual", "disabled"):
         return {"policy": "disabled", "host": "", "status": "invalid_policy"}
     if policy == "disabled":
         return {"policy": policy, "host": "", "status": "disabled"}
-    if not isinstance(host, str) or not HOST_RE.fullmatch(host):
-        return {"policy": policy, "host": "", "status": "not_configured" if not host else "invalid_host"}
-    return {"policy": policy, "host": host, "status": "configured_not_probed"}
+    if value.get("host_invalid") is True or not isinstance(host, str) or not HOST_RE.fullmatch(host):
+        return {**details, "policy": policy, "host": "", "status": "invalid_host" if host or value.get("host_invalid") else "not_configured"}
+    return {**details, "policy": policy, "host": host, "status": "configured_not_probed"}
 
 def jpeg_size(data):
     """Validate SOI/EOI and the dimensions from a JPEG start-of-frame segment."""
@@ -115,7 +118,10 @@ def main():
         return 2
     if not ROUTE_RE.fullmatch(args.route):
         parser.error("use an existing /dashboard/view path verified via Home Assistant, not a URL")
-    profiles = list(dict.fromkeys(args.profile or DEFAULT_PROFILES))
+    configured = conf.get("viewports")
+    if not isinstance(configured, list) or not configured or any(not isinstance(p, str) or p not in PROFILES for p in configured):
+        configured = DEFAULT_PROFILES
+    profiles = list(dict.fromkeys(args.profile or configured))
     os.umask(0o077)
     directory = Path(tempfile.mkdtemp(prefix="codex-visual-qa-"))
     results = []

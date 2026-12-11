@@ -1,4 +1,24 @@
 configuration:
+  visual_qa_setup:
+    name: Puppet-Einrichtung
+    description: >-
+      manual: Host selbst konfigurieren; detect: vorhandenes Puppet erkennen; assisted: zusätzlich Installationslink anbieten. Kein automatischer Start.
+  visual_qa_reviewer:
+    name: Prüfmodell
+    description: >-
+      Modell für die separate Visual-QA-Agentenrolle; Verfügbarkeit vom Konto abhängig.
+  visual_qa_effort:
+    name: Prüfaufwand
+    description: >-
+      Thinking Effort der Prüfrolle.
+  visual_qa_profile:
+    name: Prüfprofil
+    description: >-
+      economy: PC/Mobil; standard: PC/Tablet/Mobil; intensive: zusätzlich 320px.
+  visual_qa_escalate:
+    name: Modell-Eskalation erlauben
+    description: >-
+      Bei unklarem Befund einmalige stärkere Prüfung erlauben, sonst Rückfrage.
   visual_qa_policy:
     name: Visuelle Abnahmerichtlinie
     description: >-
