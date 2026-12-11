@@ -2,7 +2,7 @@ diff --git a/html/src/components/terminal/index.tsx b/html/src/components/termin
 index b42bf15..4647c7f 100644
 --- a/html/src/components/terminal/index.tsx
 +++ b/html/src/components/terminal/index.tsx
-@@ -11,30 +11,232 @@ interface Props extends XtermOptions {
+@@ -11,30 +11,269 @@ interface Props extends XtermOptions {
  
  interface State {
      modal: boolean;
@@ -16,6 +16,15 @@ index b42bf15..4647c7f 100644
 +    clipboardStatus: string;
 +    voiceActive: boolean;
 +    voiceLanguage: string;
++    workspaceEnabled: boolean;
++    workspaceOpen: boolean;
++    workspaceRoot: 'components' | 'www';
++    workspacePath: string;
++    workspaceRows: WorkspaceEntry[];
++    workspacePreview: string | null;
++    workspaceSelected: string;
++    workspaceStatus: string;
++    workspaceBusy: boolean;
 +}
 +
 +// Optional Web Speech API; do not assume every browser implements it.
@@ -38,6 +47,21 @@ index b42bf15..4647c7f 100644
 +    generation: number;
 +    base: string;
 +    timeout?: ReturnType<typeof setTimeout>;
++}
++
++interface WorkspaceEntry {
++    name: string;
++    kind: 'directory' | 'file';
++    path?: string;
++    size?: number;
++    mtime?: number;
++}
++
++interface WorkspaceResult {
++    status: string;
++    entries?: WorkspaceEntry[];
++    text?: string;
++    truncated?: boolean;
 +}
 +
 +interface MobileKey {
@@ -86,6 +110,7 @@ index b42bf15..4647c7f 100644
 +    private clipboardGeneration = 0;
 +    private clipboardArea?: HTMLTextAreaElement;
 +    private voiceSession?: VoiceSession;
++    private workspaceGeneration = 0;
 +    private touchAxis?: 'vertical' | 'horizontal';
 +    private keyboardViewport?: VisualViewport;
 +    private keyboardBaseViewportHeight = 0;
@@ -109,6 +134,15 @@ index b42bf15..4647c7f 100644
 +            clipboardStatus: '',
 +            voiceActive: false,
 +            voiceLanguage: navigator.language || 'en-US',
++            workspaceEnabled: false,
++            workspaceOpen: false,
++            workspaceRoot: 'components',
++            workspacePath: '',
++            workspaceRows: [],
++            workspacePreview: null,
++            workspaceSelected: '',
++            workspaceStatus: '',
++            workspaceBusy: false,
 +        };
 +        this.xterm = new Xterm(props, this.showModal, this.transformInput);
      }
@@ -126,6 +160,7 @@ index b42bf15..4647c7f 100644
  
      componentWillUnmount() {
 +        this.clipboardGeneration++;
++        this.workspaceGeneration++;
 +        this.cancelVoice();
 +        this.uninstallKeyboardAvoidance();
          this.xterm.dispose();
@@ -208,8 +243,10 @@ index b42bf15..4647c7f 100644
 +                    <button type="button" onClick={this.openCopy}>Copy</button>
 +                    <button type="button" onClick={this.openPaste}>Paste</button>
 +                    <button type="button" onClick={this.openVoice}>Voice</button>
++                    {this.state.workspaceEnabled && <button type="button" onClick={this.openWorkspace}>Files</button>}
 +                </nav>
 +                {this.renderClipboardDialog()}
++                {this.renderWorkspaceDialog()}
 +                {this.touchControls && (
 +                    <div
 +                        class="terminal-viewport"
@@ -238,12 +275,95 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +247,513 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +284,598 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
 +    @bind
++    private setWorkspaceEnabled(enabled: boolean) {
++        this.setState({ workspaceEnabled: enabled });
++        if (!enabled) this.closeWorkspace();
++    }
++
++    @bind
++    private openWorkspace() {
++        this.closeClipboard();
++        this.setState({ workspaceOpen: true });
++        void this.loadWorkspace('components', 'list', '');
++    }
++
++    @bind
++    private closeWorkspace() {
++        this.workspaceGeneration++;
++        this.setState({ workspaceOpen: false, workspaceRows: [], workspacePreview: null, workspaceSelected: '', workspaceBusy: false, workspaceStatus: '' });
++    }
++
++    private async loadWorkspace(root: 'components' | 'www', op: 'list' | 'preview' | 'recent', path: string) {
++        if (this.state.workspaceBusy) return;
++        const generation = ++this.workspaceGeneration;
++        this.setState({ workspaceBusy: true, workspaceRoot: root, workspaceStatus: 'Loading…', workspacePreview: null, workspaceSelected: '', ...(op !== 'preview' ? { workspaceRows: [], workspacePath: op === 'list' ? path : '' } : {}) });
++        try {
++            const response = JSON.parse(await this.xterm.workspaceRequest(root, op, path)) as WorkspaceResult;
++            if (generation !== this.workspaceGeneration) return;
++            if (response.status !== 'OK') throw new Error('Unavailable or outside permitted source scope');
++            this.setState({
++                workspaceStatus: response.truncated ? 'Limited result; more data may exist.' : '',
++                ...(op === 'preview' ? { workspacePreview: typeof response.text === 'string' ? response.text : '', workspaceSelected: path }
++                    : { workspaceRows: Array.isArray(response.entries) ? response.entries : [] })
++            });
++        } catch (_error) {
++            if (generation === this.workspaceGeneration) this.setState({ workspaceStatus: 'Workspace request unavailable. Retry or reconnect.' });
++        } finally {
++            if (generation === this.workspaceGeneration) this.setState({ workspaceBusy: false });
++        }
++    }
++
++    private selectWorkspaceEntry(entry: WorkspaceEntry) {
++        const { workspaceRoot, workspacePath } = this.state;
++        const path = entry.path || [workspacePath, entry.name].filter(Boolean).join('/');
++        void this.loadWorkspace(workspaceRoot, entry.kind === 'directory' ? 'list' : 'preview', path);
++    }
++
++    private renderWorkspaceDialog() {
++        const { workspaceOpen, workspaceRoot, workspacePath, workspaceRows, workspacePreview, workspaceSelected, workspaceStatus, workspaceBusy } = this.state;
++        if (!workspaceOpen) return null;
++        const absolute = '/homeassistant/' + (workspaceRoot === 'components' ? 'custom_components' : 'www') + '/' + workspaceSelected;
++        return (
++            <div class="codex-clipboard-shade" onKeyDown={event => {
++                if (event.key === 'Escape') { event.preventDefault(); this.closeWorkspace(); }
++            }}>
++                <section class="codex-clipboard-dialog" role="dialog" aria-modal="true" aria-label="Read-only workspace explorer">
++                    <strong>Files · read-only</strong>
++                    <div class="codex-clipboard-actions">
++                        <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace('components', 'list', '')}>Components</button>
++                        <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace('www', 'list', '')}>WWW</button>
++                        <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace(workspaceRoot, 'recent', '')}>Recent</button>
++                        <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace(workspaceRoot, 'list', workspacePath.split('/').slice(0, -1).join('/'))}>Up</button>
++                        <button type="button" onClick={this.closeWorkspace}>Close</button>
++                    </div>
++                    <small>{workspaceRoot}/{workspacePath}</small>
++                    <small role="status">{workspaceStatus}</small>
++                    <div class="codex-workspace-list">
++                        {workspaceRows.map(entry => (
++                            <button type="button" key={entry.path || entry.name} disabled={workspaceBusy} onClick={() => this.selectWorkspaceEntry(entry)}>
++                                {entry.kind === 'directory' ? '▸ ' : '· '}{entry.path || entry.name}
++                            </button>
++                        ))}
++                    </div>
++                    {workspacePreview !== null && (
++                        <div>
++                            <input class="codex-workspace-path" readOnly value={absolute} aria-label="Selected file path" onFocus={event => (event.currentTarget as HTMLInputElement).select()} />
++                            <textarea readOnly value={workspacePreview} aria-label="File preview" />
++                        </div>
++                    )}
++                </section>
++            </div>
++        );
++    }
++
++    @bind
 +    private openCopy() {
++        this.closeWorkspace();
 +        this.cancelVoice();
 +        this.clipboardGeneration++;
 +        const value = this.xterm.clipboardOutput('selection') || this.xterm.clipboardOutput('screen');
@@ -252,6 +372,7 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private async openPaste() {
++        this.closeWorkspace();
 +        this.cancelVoice();
 +        const generation = ++this.clipboardGeneration;
 +        this.setState({ clipboardMode: 'paste', clipboardText: '', clipboardStatus: 'Paste here manually if clipboard access is unavailable.' });
@@ -304,6 +425,7 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private openVoice() {
++        this.closeWorkspace();
 +        this.cancelVoice();
 +        this.clipboardGeneration++;
 +        this.setState({ clipboardMode: 'voice', clipboardText: '', clipboardStatus: 'Review text before inserting. Browser speech may use an external speech service.' });
@@ -1262,7 +1384,7 @@ diff --git a/html/src/style/index.scss b/html/src/style/index.scss
 index 0f9244b..c8b266c 100644
 --- a/html/src/style/index.scss
 +++ b/html/src/style/index.scss
-@@ -7,12 +7,187 @@ body {
+@@ -7,12 +7,190 @@ body {
  }
  
  #terminal-container {
@@ -1339,6 +1461,9 @@ index 0f9244b..c8b266c 100644
 +  -webkit-user-select: text;
 +}
 +.codex-clipboard-actions { display: flex; flex-wrap: wrap; gap: 6px; }
++.codex-workspace-list { display: grid; gap: 3px; max-height: 28vh; overflow: auto; }
++.codex-workspace-list button { text-align: left; overflow-wrap: anywhere; min-width: 0; }
++.codex-workspace-path { width: 100%; box-sizing: border-box; color: #cdd6f4; background: #11111b; border: 1px solid #585b70; }
 +
 +.mobile-keys {
 +  display: none;

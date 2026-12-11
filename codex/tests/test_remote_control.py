@@ -24,7 +24,7 @@ class RemoteControlTests(unittest.TestCase):
     def test_disabled_mode_preserves_ttyd_exec(self):
         s = START.read_text(encoding="utf-8")
         self.assertIn(".remote_control_enabled // false", s)
-        self.assertIn('if [[ "$remote_control_enabled" != "true" ]]; then', s)
+        self.assertIn('if [[ "$remote_control_enabled" != "true" && -z "$workspace_pid" ]]; then', s)
         self.assertIn('exec ttyd "${ttyd_args[@]}"', s)
         self.assertIn("/usr/local/bin/codex-remote-control &", s)
         self.assertIn("trap 'stop_children; exit 143' TERM INT HUP", s)
