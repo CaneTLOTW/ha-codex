@@ -61,5 +61,20 @@ class TerminalInteractionTests(unittest.TestCase):
         self.assertIn("public async pasteClipboardImage(image: Blob)", image)
         self.assertIn("if (!this.imagePasteEnabled) return false", image)
 
+    def test_voice_is_explicit_reviewed_and_bounded(self):
+        patch = PATCH.read_text()
+        self.assertIn("private recognitionConstructor()", patch)
+        self.assertIn("webkitSpeechRecognition", patch)
+        self.assertIn("Browser speech may be processed", patch)
+        self.assertIn("up to 120 seconds", patch)
+        self.assertIn("combined.slice(0, 16384)", patch)
+        self.assertIn("engine.start()", patch)
+        self.assertIn("this.cancelVoice();", patch)
+        self.assertIn("readOnly={voiceActive}", patch)
+        self.assertIn("disabled={!clipboardText || voiceActive}", patch)
+        voice = patch.split("private startVoice()")[1].split("private async copyClipboardText")[0]
+        self.assertNotIn("this.xterm.sendData", voice)
+        self.assertNotIn("insertClipboardText(", voice)
+
 if __name__ == "__main__":
     unittest.main()

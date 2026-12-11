@@ -2,7 +2,7 @@ diff --git a/html/src/components/terminal/index.tsx b/html/src/components/termin
 index b42bf15..4647c7f 100644
 --- a/html/src/components/terminal/index.tsx
 +++ b/html/src/components/terminal/index.tsx
-@@ -11,30 +11,203 @@ interface Props extends XtermOptions {
+@@ -11,30 +11,232 @@ interface Props extends XtermOptions {
  
  interface State {
      modal: boolean;
@@ -11,9 +11,33 @@ index b42bf15..4647c7f 100644
 +    shift: boolean;
 +    shiftLock: boolean;
 +    selectionMode: boolean;
-+    clipboardMode: 'copy' | 'paste' | null;
++    clipboardMode: 'copy' | 'paste' | 'voice' | null;
 +    clipboardText: string;
 +    clipboardStatus: string;
++    voiceActive: boolean;
++    voiceLanguage: string;
++}
++
++// Optional Web Speech API; do not assume every browser implements it.
++interface BrowserRecognition {
++    lang: string;
++    continuous: boolean;
++    interimResults: boolean;
++    onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
++    onerror: ((event: { error: string }) => void) | null;
++    onend: (() => void) | null;
++    start(): void;
++    stop(): void;
++    abort(): void;
++}
++
++type BrowserRecognitionConstructor = new () => BrowserRecognition;
++
++interface VoiceSession {
++    engine: BrowserRecognition;
++    generation: number;
++    base: string;
++    timeout?: ReturnType<typeof setTimeout>;
 +}
 +
 +interface MobileKey {
@@ -61,6 +85,7 @@ index b42bf15..4647c7f 100644
 +    private touchPendingY = 0;
 +    private clipboardGeneration = 0;
 +    private clipboardArea?: HTMLTextAreaElement;
++    private voiceSession?: VoiceSession;
 +    private touchAxis?: 'vertical' | 'horizontal';
 +    private keyboardViewport?: VisualViewport;
 +    private keyboardBaseViewportHeight = 0;
@@ -82,6 +107,8 @@ index b42bf15..4647c7f 100644
 +            clipboardMode: null,
 +            clipboardText: '',
 +            clipboardStatus: '',
++            voiceActive: false,
++            voiceLanguage: navigator.language || 'en-US',
 +        };
 +        this.xterm = new Xterm(props, this.showModal, this.transformInput);
      }
@@ -99,6 +126,7 @@ index b42bf15..4647c7f 100644
  
      componentWillUnmount() {
 +        this.clipboardGeneration++;
++        this.cancelVoice();
 +        this.uninstallKeyboardAvoidance();
          this.xterm.dispose();
      }
@@ -179,6 +207,7 @@ index b42bf15..4647c7f 100644
 +                <nav class="codex-workspace-tools" aria-label="Terminal workspace tools">
 +                    <button type="button" onClick={this.openCopy}>Copy</button>
 +                    <button type="button" onClick={this.openPaste}>Paste</button>
++                    <button type="button" onClick={this.openVoice}>Voice</button>
 +                </nav>
 +                {this.renderClipboardDialog()}
 +                {this.touchControls && (
@@ -209,12 +238,13 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +218,409 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +247,513 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
 +    @bind
 +    private openCopy() {
++        this.cancelVoice();
 +        this.clipboardGeneration++;
 +        const value = this.xterm.clipboardOutput('selection') || this.xterm.clipboardOutput('screen');
 +        this.setState({ clipboardMode: 'copy', clipboardText: value, clipboardStatus: 'Review or select the text to copy.' });
@@ -222,6 +252,7 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private async openPaste() {
++        this.cancelVoice();
 +        const generation = ++this.clipboardGeneration;
 +        this.setState({ clipboardMode: 'paste', clipboardText: '', clipboardStatus: 'Paste here manually if clipboard access is unavailable.' });
 +        const clipboard = navigator.clipboard;
@@ -258,8 +289,97 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private closeClipboard() {
++        this.cancelVoice();
 +        this.clipboardGeneration++;
 +        this.setState({ clipboardMode: null, clipboardText: '', clipboardStatus: '' });
++    }
++
++    private recognitionConstructor(): BrowserRecognitionConstructor | undefined {
++        const browser = window as Window & {
++            SpeechRecognition?: BrowserRecognitionConstructor;
++            webkitSpeechRecognition?: BrowserRecognitionConstructor;
++        };
++        return browser.SpeechRecognition || browser.webkitSpeechRecognition;
++    }
++
++    @bind
++    private openVoice() {
++        this.cancelVoice();
++        this.clipboardGeneration++;
++        this.setState({ clipboardMode: 'voice', clipboardText: '', clipboardStatus: 'Review text before inserting. Browser speech may use an external speech service.' });
++    }
++
++    private cancelVoice() {
++        const session = this.voiceSession;
++        this.voiceSession = undefined;
++        if (session) {
++            clearTimeout(session.timeout);
++            session.engine.onresult = null;
++            session.engine.onerror = null;
++            session.engine.onend = null;
++            try { session.engine.abort(); } catch (_error) { /* already stopped */ }
++        }
++        if (this.state.voiceActive) this.setState({ voiceActive: false });
++    }
++
++    private finishVoice(session: VoiceSession, status: string) {
++        if (this.voiceSession !== session || session.generation !== this.clipboardGeneration) return;
++        this.cancelVoice();
++        this.setState({ clipboardStatus: status });
++    }
++
++    @bind
++    private startVoice() {
++        if (this.voiceSession || this.state.clipboardMode !== 'voice') return;
++        const Recognition = this.recognitionConstructor();
++        if (!window.isSecureContext || !Recognition) {
++            this.setState({ clipboardStatus: 'Browser recognition unavailable. Use keyboard dictation or type in the text box.' });
++            return;
++        }
++        const language = this.state.voiceLanguage.trim();
++        if (!/^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8}){0,3}$/.test(language)) {
++            this.setState({ clipboardStatus: 'Choose a language such as de-DE or en-US.' });
++            return;
++        }
++        let session: VoiceSession | undefined;
++        try {
++            const engine = new Recognition();
++            engine.lang = language;
++            engine.continuous = true;
++            engine.interimResults = true;
++            session = { engine, generation: this.clipboardGeneration, base: this.state.clipboardText };
++            const active = session;
++            this.voiceSession = active;
++            engine.onresult = event => {
++                if (this.voiceSession !== active || active.generation !== this.clipboardGeneration) return;
++                const text = Array.from(event.results).map(result => result[0]?.transcript || '').join(' ');
++                const combined = [active.base.trimEnd(), text].filter(Boolean).join(' ');
++                this.setState({ clipboardText: combined.slice(0, 16384) });
++                if (combined.length >= 16384) this.stopVoice();
++            };
++            engine.onerror = event => this.finishVoice(active, event.error === 'not-allowed'
++                ? 'Microphone permission denied. Use keyboard dictation or type.'
++                : 'Speech recognition unavailable. Review or edit the partial text.');
++            engine.onend = () => this.finishVoice(active, 'Recording ended. Review or append another recording.');
++            active.timeout = setTimeout(() => this.stopVoice(), 120000);
++            this.setState({ voiceActive: true, clipboardStatus: 'Listening (up to 120 seconds). Stop to review.' });
++            // Microphone access happens only after the explicit Start click.
++            engine.start();
++        } catch (_error) {
++            if (session) this.finishVoice(session, 'Speech recognition could not start.');
++            else this.setState({ clipboardStatus: 'Speech recognition unavailable.' });
++        }
++    }
++
++    @bind
++    private stopVoice() {
++        const session = this.voiceSession;
++        if (!session) return;
++        clearTimeout(session.timeout);
++        session.timeout = setTimeout(() => this.finishVoice(session, 'Recording stopped. Review the text.'), 5000);
++        try { session.engine.stop(); } catch (_error) {
++            this.finishVoice(session, 'Recording stopped. Review the text.');
++        }
 +    }
 +
 +    @bind
@@ -280,6 +400,7 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private insertClipboardText() {
++        if (this.state.voiceActive) return;
 +        const error = this.xterm.insertClipboardText(this.state.clipboardText);
 +        if (error) {
 +            this.setState({ clipboardStatus: error });
@@ -290,14 +411,26 @@ index b42bf15..4647c7f 100644
 +    }
 +
 +    private renderClipboardDialog() {
-+        const { clipboardMode, clipboardText, clipboardStatus } = this.state;
++        const { clipboardMode, clipboardText, clipboardStatus, voiceActive, voiceLanguage } = this.state;
 +        if (!clipboardMode) return null;
++        const title = clipboardMode === 'copy' ? 'Copy terminal text' : clipboardMode === 'voice' ? 'Voice input' : 'Paste into terminal';
 +        return (
 +            <div class="codex-clipboard-shade" onKeyDown={event => {
 +                if (event.key === 'Escape') { event.preventDefault(); this.closeClipboard(); }
 +            }}>
-+                <section class="codex-clipboard-dialog" role="dialog" aria-modal="true" aria-label={clipboardMode === 'copy' ? 'Copy terminal text' : 'Paste into terminal'}>
-+                    <strong>{clipboardMode === 'copy' ? 'Copy terminal text' : 'Paste into terminal'}</strong>
++                <section class="codex-clipboard-dialog" role="dialog" aria-modal="true" aria-label={title}>
++                    <strong>{title}</strong>
++                    {clipboardMode === 'voice' && (
++                        <div>
++                            <small>Browser speech may be processed by the browser's speech provider. Recording is optional; OS keyboard dictation also works in the text box.</small>
++                            <div class="codex-clipboard-actions">
++                                <label>Language <input value={voiceLanguage} disabled={voiceActive}
++                                    onInput={event => this.setState({ voiceLanguage: (event.currentTarget as HTMLInputElement).value })} /></label>
++                                <button type="button" onClick={this.startVoice} disabled={voiceActive || !window.isSecureContext || !this.recognitionConstructor()}>Start recording</button>
++                                <button type="button" onClick={this.stopVoice} disabled={!voiceActive}>Stop</button>
++                            </div>
++                        </div>
++                    )}
 +                    {clipboardMode === 'copy' && (
 +                        <div class="codex-clipboard-actions">
 +                            <button type="button" onClick={() => this.setState({ clipboardText: this.xterm.clipboardOutput('selection') })}>Selection</button>
@@ -306,14 +439,14 @@ index b42bf15..4647c7f 100644
 +                        </div>
 +                    )}
 +                    <textarea ref={element => (this.clipboardArea = element as HTMLTextAreaElement)}
-+                        aria-label="Clipboard text" value={clipboardText}
++                        aria-label="Clipboard text" value={clipboardText} readOnly={voiceActive}
 +                        onInput={event => this.setState({ clipboardText: (event.currentTarget as HTMLTextAreaElement).value })}
 +                    />
 +                    <small role="status">{clipboardStatus}</small>
 +                    <div class="codex-clipboard-actions">
 +                        {clipboardMode === 'copy'
 +                            ? <button type="button" onClick={this.copyClipboardText}>Copy text</button>
-+                            : <button type="button" onClick={this.insertClipboardText} disabled={!clipboardText}>Insert without Enter</button>}
++                            : <button type="button" onClick={this.insertClipboardText} disabled={!clipboardText || voiceActive}>Insert without Enter</button>}
 +                        <button type="button" onClick={this.closeClipboard}>Close</button>
 +                    </div>
 +                </section>
