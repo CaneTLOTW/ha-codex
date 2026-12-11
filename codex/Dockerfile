@@ -166,6 +166,7 @@ RUN chmod +x \
     /usr/local/bin/codex-upload \
     /usr/local/bin/codex-visual-qa \
     /usr/local/bin/codex-visual-config \
+    /usr/local/bin/codex-workspace-inspect \
     /usr/local/bin/codex-session \
     /usr/local/bin/codex-remote-control \
     /usr/local/bin/codex-start \

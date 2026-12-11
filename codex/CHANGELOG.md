@@ -9,6 +9,7 @@ All notable changes to this project will be documented in this file.
 - Dedicated managed ha_visual_qa role, default gpt-6-luna/low, selectable model/effort and viewport profile, escalation disabled by default; preserve independent user roles and the main model.
 - Bound one capture batch to three unique dashboard views (up to 12 images), report blocked captures, explicit reviewer settings and no silent truncation. Actual vision/usage and autonomous agent behavior require runtime acceptance.
 - Browser speech recognition and keyboard dictation fallback, editable transcript, explicit Start/Stop, bounded recording and safe insert without Enter; optional HA-STT and read-only file explorer UI remain open.
+- Add unprivileged read-only workspace inspection helper for permitted source roots, bounded listing/recent/text preview; no browser explorer transport yet.
 - Fix TypeScript optional timer narrowing after real build diagnosis (TS2769).
 
 ## [0.6.0-dev.1] - 2026-12-05
