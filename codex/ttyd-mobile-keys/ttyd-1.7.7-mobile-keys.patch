@@ -275,7 +275,7 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +284,598 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +284,602 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
@@ -298,17 +298,17 @@ index b42bf15..4647c7f 100644
 +        this.setState({ workspaceOpen: false, workspaceRows: [], workspacePreview: null, workspaceSelected: '', workspaceBusy: false, workspaceStatus: '' });
 +    }
 +
-+    private async loadWorkspace(root: 'components' | 'www', op: 'list' | 'preview' | 'recent', path: string) {
++    private async loadWorkspace(root: 'components' | 'www', op: 'list' | 'preview' | 'recent' | 'diff', path: string) {
 +        if (this.state.workspaceBusy) return;
 +        const generation = ++this.workspaceGeneration;
-+        this.setState({ workspaceBusy: true, workspaceRoot: root, workspaceStatus: 'Loading…', workspacePreview: null, workspaceSelected: '', ...(op !== 'preview' ? { workspaceRows: [], workspacePath: op === 'list' ? path : '' } : {}) });
++        this.setState({ workspaceBusy: true, workspaceRoot: root, workspaceStatus: 'Loading…', workspacePreview: null, workspaceSelected: '', ...((op === 'list' || op === 'recent') ? { workspaceRows: [], workspacePath: op === 'list' ? path : '' } : {}) });
 +        try {
 +            const response = JSON.parse(await this.xterm.workspaceRequest(root, op, path)) as WorkspaceResult;
 +            if (generation !== this.workspaceGeneration) return;
 +            if (response.status !== 'OK') throw new Error('Unavailable or outside permitted source scope');
 +            this.setState({
-+                workspaceStatus: response.truncated ? 'Limited result; more data may exist.' : '',
-+                ...(op === 'preview' ? { workspacePreview: typeof response.text === 'string' ? response.text : '', workspaceSelected: path }
++                workspaceStatus: response.truncated ? 'Limited result; more data may exist.' : op === 'diff' ? 'HEAD vs working file (read-only).' : '',
++                ...((op === 'preview' || op === 'diff') ? { workspacePreview: typeof response.text === 'string' ? response.text : '', workspaceSelected: path }
 +                    : { workspaceRows: Array.isArray(response.entries) ? response.entries : [] })
 +            });
 +        } catch (_error) {
@@ -353,6 +353,10 @@ index b42bf15..4647c7f 100644
 +                    {workspacePreview !== null && (
 +                        <div>
 +                            <input class="codex-workspace-path" readOnly value={absolute} aria-label="Selected file path" onFocus={event => (event.currentTarget as HTMLInputElement).select()} />
++                            <div class="codex-clipboard-actions">
++                                <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace(workspaceRoot, 'preview', workspaceSelected)}>Source</button>
++                                <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace(workspaceRoot, 'diff', workspaceSelected)}>Git diff</button>
++                            </div>
 +                            <textarea readOnly value={workspacePreview} aria-label="File preview" />
 +                        </div>
 +                    )}

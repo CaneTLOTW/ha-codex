@@ -6,12 +6,14 @@ roots; no arbitrary absolute paths, symlinks, owner-private trees or secrets
 by known filename patterns. This is not a content-level secret scanner.
 """
 import argparse
+import difflib
 from contextlib import contextmanager
 import json
 import os
 from pathlib import PurePosixPath
 import re
 import stat
+import subprocess
 
 BASE = "/homeassistant"
 ROOTS = {"components": "custom_components", "www": "www"}
@@ -136,6 +138,81 @@ def preview(root, relative):
         raise ValueError("binary or control characters in preview")
     return {"path": relative, "text": text, "size": st.st_size, "truncated": truncated}
 
+def git_read(git_fd, args):
+    """Object-only read, no checkout, hooks, external diff, filters or network."""
+    cmd = ["git", "--no-pager", "--literal-pathspecs",
+           f"--git-dir=/proc/self/fd/{git_fd}",
+           "-c", "protocol.allow=never", "-c", "core.fsmonitor=false",
+           "-c", "core.hooksPath=/dev/null", *args]
+    env = {"PATH": "/usr/local/bin:/usr/bin:/bin", "HOME": "/nonexistent",
+           "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_GLOBAL": "/dev/null",
+           "GIT_OPTIONAL_LOCKS": "0", "GIT_NO_REPLACE_OBJECTS": "1",
+           "GIT_NO_LAZY_FETCH": "1", "GIT_TERMINAL_PROMPT": "0", "LC_ALL": "C"}
+    try:
+        result = subprocess.run(cmd, env=env, pass_fds=(git_fd,), stdin=subprocess.DEVNULL,
+                                stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=0.25)
+    except subprocess.TimeoutExpired:
+        raise ValueError("git object read timed out") from None
+    if result.returncode:
+        raise ValueError("git object read unavailable")
+    return result.stdout
+
+
+def text_from_head(git_fd, path):
+    raw = git_read(git_fd, ["ls-tree", "-z", "HEAD", "--", path])
+    if not raw:
+        return None
+    # Exactly one regular blob at the literal selected path.
+    if raw.count(b"\0") != 1 or not raw.endswith(b"\0"):
+        raise ValueError("unexpected HEAD tree entry")
+    fields, name = raw[:-1].split(b"\t", 1)
+    mode, kind, oid = fields.split(b" ")
+    if name != os.fsencode(path) or mode not in (b"100644", b"100755") or kind != b"blob" or not re.fullmatch(rb"[0-9a-f]{40,64}", oid):
+        raise ValueError("HEAD entry not a regular source file")
+    object_id = oid.decode("ascii")
+    size = int(git_read(git_fd, ["cat-file", "-s", object_id]))
+    if size < 0 or size > MAX_PREVIEW:
+        raise ValueError("HEAD blob exceeds preview limit")
+    data = git_read(git_fd, ["cat-file", "blob", object_id])
+    if len(data) != size:
+        raise ValueError("HEAD blob changed")
+    text = data.decode("utf-8")
+    if any(ord(ch) < 32 and ch not in "\n\r\t" or 127 <= ord(ch) <= 159 for ch in text):
+        raise ValueError("HEAD blob not text")
+    return text
+
+
+def diff(root, relative):
+    current = preview(root, relative)
+    if current["truncated"]:
+        raise ValueError("working file exceeds diff limit")
+    names = parts(relative)
+    # Only ordinary .git directories inside the allowed source root; never
+    # follow a worktree pointer or automatically reach parent HA repositories.
+    for depth in range(len(names) - 1, -1, -1):
+        with directory(root, "/".join(names[:depth])) as fd:
+            try:
+                git_fd = os.open(".git", DIR_FLAGS, dir_fd=fd)
+            except FileNotFoundError:
+                continue
+            try:
+                if not directory_ok(os.fstat(git_fd)):
+                    raise PermissionError("private Git metadata")
+                old = text_from_head(git_fd, "/".join(names[depth:]))
+            finally:
+                os.close(git_fd)
+            before = (old or "").splitlines(keepends=True)
+            after = current["text"].splitlines(keepends=True)
+            if max(len(before), len(after)) > 2000:
+                raise ValueError("too many lines for bounded diff")
+            chunks = difflib.unified_diff(before, after, fromfile="HEAD", tofile="Working file")
+            text = "".join(chunks)
+            return {"path": relative, "text": text[:MAX_PREVIEW],
+                    "truncated": len(text) > MAX_PREVIEW, "comparison": "HEAD_vs_working",
+                    "new_file": old is None}
+    raise ValueError("no ordinary Git repository inside source scope")
+
+
 def recent(root):
     rows = []
     visited = 0
@@ -181,6 +258,8 @@ def main():
     read = sub.add_parser("preview")
     read.add_argument("path")
     sub.add_parser("recent")
+    compare = sub.add_parser("diff")
+    compare.add_argument("path")
     args = parser.parse_args()
     try:
         with open_root(args.root) as root:
@@ -188,6 +267,8 @@ def main():
                 result = listing(root, args.path)
             elif args.command == "preview":
                 result = preview(root, args.path)
+            elif args.command == "diff":
+                result = diff(root, args.path)
             else:
                 result = recent(root)
     except (OSError, ValueError):

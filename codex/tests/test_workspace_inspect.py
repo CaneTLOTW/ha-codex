@@ -1,5 +1,6 @@
 """Read-only explorer scope: no real HA files or privileged operations."""
 import os
+import subprocess
 import runpy
 import tempfile
 import unittest
@@ -74,6 +75,23 @@ class WorkspaceInspectTests(unittest.TestCase):
         with self.assertRaises(OSError):
             with api["open_root"]("www", self.base):
                 self.fail("symlink opened")
+
+    def test_git_diff_read_only_without_external_driver(self):
+        def git(*args):
+            return subprocess.run(["git", "-C", str(self.component), *args], check=True,
+                                  stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        git("init", "-q")
+        git("add", "card.js")
+        git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid", "commit", "-qm", "base")
+        git("config", "diff.external", "/nonexistent/fail-if-executed")
+        self.good.write_text("export const value = 43;\n")
+        before = (self.component / ".git/index").read_bytes()
+        with api["open_root"]("components", self.base) as root:
+            data = api["diff"](root, "sample/card.js")
+            self.assertIn("-export const value = 42;", data["text"])
+            self.assertIn("+export const value = 43;", data["text"])
+            self.assertEqual(data["comparison"], "HEAD_vs_working")
+        self.assertEqual((self.component / ".git/index").read_bytes(), before)
 
 if __name__ == "__main__":
     unittest.main()

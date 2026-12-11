@@ -324,7 +324,7 @@ def apply(root: Path) -> None:
                  "        private onFileUploadAvailability: (enabled: boolean) => void = () => {}\n",
                  "        private onFileUploadAvailability: (enabled: boolean) => void = () => {},\n"
                  "        private onWorkspaceAvailability: (enabled: boolean) => void = () => {}\n")
-    workspace_method = r'''    public async workspaceRequest(root: 'components' | 'www', op: 'list' | 'preview' | 'recent', path: string): Promise<string> {
+    workspace_method = r'''    public async workspaceRequest(root: 'components' | 'www', op: 'list' | 'preview' | 'recent' | 'diff', path: string): Promise<string> {
         if (!this.workspaceEnabled) throw new Error('Workspace explorer disabled');
         const socket = this.socket;
         if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('Terminal disconnected');

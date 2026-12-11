@@ -27,7 +27,7 @@ def dispatch(request, inspector=None):
     if not isinstance(ident, str) or len(ident) != 32 or any(ch not in "0123456789abcdef" for ch in ident):
         raise ValueError("invalid request id")
     scope, op, path = request["root"], request["op"], request["path"]
-    if scope not in ("components", "www") or op not in ("list", "preview", "recent"):
+    if scope not in ("components", "www") or op not in ("list", "preview", "recent", "diff"):
         raise ValueError("unsupported operation")
     if not isinstance(path, str) or (op == "recent" and path != ""):
         raise ValueError("invalid path")
@@ -37,6 +37,8 @@ def dispatch(request, inspector=None):
                 result = inspector["listing"](root, path)
             elif op == "preview":
                 result = inspector["preview"](root, path)
+            elif op == "diff":
+                result = inspector["diff"](root, path)
             else:
                 result = inspector["recent"](root)
         return {"id": ident, "status": "OK", "root": scope, "op": op, **result}
