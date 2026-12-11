@@ -299,7 +299,7 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +308,788 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +308,792 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
@@ -776,7 +776,11 @@ index b42bf15..4647c7f 100644
 +                    )}
 +                    <textarea ref={element => (this.clipboardArea = element as HTMLTextAreaElement)}
 +                        aria-label="Clipboard text" value={clipboardText} readOnly={voiceActive}
-+                        onInput={event => this.setState({ clipboardText: (event.currentTarget as HTMLTextAreaElement).value })}
++                        onInput={event => {
++                            // A late browser permission response must not replace a user's manual edit.
++                            if (this.state.clipboardMode === 'paste') this.clipboardGeneration++;
++                            this.setState({ clipboardText: (event.currentTarget as HTMLTextAreaElement).value });
++                        }}
 +                    />
 +                    <small role="status">{clipboardStatus}</small>
 +                    <div class="codex-clipboard-actions">

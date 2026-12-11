@@ -262,6 +262,10 @@ def apply(root: Path) -> None:
                  "  bool image_reply_pending;\n"
                  "  unsigned char *workspace_reply;\n"
                  "  size_t workspace_reply_len;\n")
+    replace_once(protocol, "      pss->initialized = false;\n",
+                 "      pss->initialized = false;\n"
+                 "      pss->workspace_reply = NULL;\n"
+                 "      pss->workspace_reply_len = 0;\n")
     replace_once(protocol, "      if (pss->image_reply_pending) {\n", r'''      if (pss->workspace_reply != NULL) {
         size_t count = pss->workspace_reply_len;
         int written = lws_write(wsi, pss->workspace_reply + LWS_PRE, count, LWS_WRITE_BINARY);

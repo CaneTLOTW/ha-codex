@@ -134,6 +134,10 @@ class JobManager:
             if op == "s":
                 if job is not None and not job["done"]:
                     return {"id": ident, "status": "busy"}
+                # A cancelled, completed job has no unread transcript; allow retry.
+                if job is not None and job["done"] and job["cancelled"]:
+                    self.job = None
+                    job = None
                 # Do not silently drop another completed user's unread result.
                 if job is not None:
                     return {"id": ident, "status": "busy"}

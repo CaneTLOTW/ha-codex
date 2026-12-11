@@ -119,3 +119,25 @@ jobs:
             --build-arg BUILD_VERSION="$(sed -nE 's/^version:[[:space:]]*"?([^"]+)"?[[:space:]]*$/\1/p' codex/config.yaml)" \
             -t ha-codex-validation \
             codex
+
+      - name: Install browser QA engines
+        run: |
+          mkdir -p /tmp/codex-browser-qa
+          npm install --prefix /tmp/codex-browser-qa --no-save --no-package-lock playwright@1.52.0
+          /tmp/codex-browser-qa/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+
+      - name: Browser smoke tests against isolated ttyd image
+        timeout-minutes: 8
+        run: |
+          docker run -d --name codex-browser-qa \
+            -p 127.0.0.1:17681:7681 \
+            -v "$GITHUB_WORKSPACE/codex/tests/browser/fixture.sh:/fixture.sh:ro" \
+            --entrypoint /bin/bash ha-codex-validation /fixture.sh
+          trap 'docker logs --tail 60 codex-browser-qa || true; docker rm -f codex-browser-qa || true' EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:17681/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:17681/ >/dev/null
+          cp codex/tests/browser/terminal-smoke.mjs /tmp/codex-browser-qa/
+          node /tmp/codex-browser-qa/terminal-smoke.mjs
