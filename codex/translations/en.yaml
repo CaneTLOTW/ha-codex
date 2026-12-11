@@ -1,4 +1,44 @@
 configuration:
+  terminal_statusline:
+    name: Terminal status line
+    description: >-
+      compact: model, context, quota, tokens; extended: adds task progress, agent run state and available usage estimates; native: no App preset. User Codex settings take precedence.
+  voice_stt_provider:
+    name: Home Assistant STT provider
+    description: >-
+      Optional e.g. stt.faster_whisper. Empty disables HA STT. Audio goes to this provider only after explicit recording and transcription; the provider may be cloud-based.
+  workspace_explorer_enabled:
+    name: Enable workspace explorer
+    description: >-
+      Optional read-only access to custom_components and www over existing Ingress. No additional network port.
+  visual_qa_setup:
+    name: Puppet setup
+    description: >-
+      manual: configure host; detect: find an existing Puppet; assisted: also provide install link. No automatic start.
+  visual_qa_reviewer:
+    name: Reviewer model
+    description: >-
+      Model for separate Visual QA role; account availability applies.
+  visual_qa_effort:
+    name: Reviewer effort
+    description: >-
+      Reasoning effort of the reviewer.
+  visual_qa_profile:
+    name: Review profile
+    description: >-
+      economy: PC/mobile; standard: PC/tablet/mobile; intensive: additional 320px.
+  visual_qa_escalate:
+    name: Allow model escalation
+    description: >-
+      Allow one stronger review for unclear findings, otherwise ask.
+  visual_qa_policy:
+    name: Visual QA policy
+    description: >-
+      auto: for dashboard/frontend changes; manual: on request; disabled: off. Requires a separately authorized screenshot backend.
+  visual_qa_puppet_host:
+    name: Internal Puppet hostname
+    description: >-
+      Optional. Install Puppet from balloob/home-assistant-addons and configure its HA token there. Internal hostname, e.g. 0f1cc410-puppet; no URL, port or token. No automatic installation or restart.
   enable_mcp:
     name: Enable Home Assistant MCP
     description: >-

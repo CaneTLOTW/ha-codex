@@ -1,4 +1,4 @@
-"""Developer 0.5.6-dev.1 direct mobile picker and private transport regressions."""
+"""Developer 0.6.0-dev.3 direct mobile picker and private transport regressions."""
 import shutil
 import subprocess
 import unittest
@@ -17,7 +17,7 @@ DOCKER = ROOT / "Dockerfile"
 class DirectFileUploadTests(unittest.TestCase):
     def test_developer_only_gate_and_multi_language_controls(self):
         config = yaml.safe_load(CONFIG.read_text())
-        self.assertEqual(config["version"], "0.5.6-dev.1")
+        self.assertEqual(config["version"], "0.6.0-dev.3")
         self.assertEqual(config["name"], "Codex Deployment")
         self.assertIs(config["options"]["direct_file_upload"], True)
         self.assertEqual(config["schema"]["direct_file_upload"], "bool")
@@ -25,6 +25,8 @@ class DirectFileUploadTests(unittest.TestCase):
         start = START.read_text()
         self.assertIn('CODEX_FILE_UPLOAD_ENABLED="$direct_file_upload"', start)
         self.assertIn("enableCodexFileUpload=", start)
+        self.assertIn('if has("direct_file_upload") then .direct_file_upload else true end', start)
+        self.assertNotIn(".direct_file_upload // true", start)
         for name in ("de.yaml", "en.yaml", "es.yaml", "pt-BR.yaml"):
             translations = yaml.safe_load((ROOT / "translations" / name).read_text())
             self.assertIn("direct_file_upload", translations["configuration"])

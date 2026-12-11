@@ -2,7 +2,7 @@ diff --git a/html/src/components/terminal/index.tsx b/html/src/components/termin
 index b42bf15..4647c7f 100644
 --- a/html/src/components/terminal/index.tsx
 +++ b/html/src/components/terminal/index.tsx
-@@ -11,30 +11,188 @@ interface Props extends XtermOptions {
+@@ -11,30 +11,293 @@ interface Props extends XtermOptions {
  
  interface State {
      modal: boolean;
@@ -11,6 +11,77 @@ index b42bf15..4647c7f 100644
 +    shift: boolean;
 +    shiftLock: boolean;
 +    selectionMode: boolean;
++    clipboardMode: 'copy' | 'paste' | 'voice' | null;
++    clipboardText: string;
++    clipboardStatus: string;
++    voiceActive: boolean;
++    voiceLanguage: string;
++    voiceMode: 'browser' | 'ha';
++    haSttEnabled: boolean;
++    haVoiceReady: boolean;
++    workspaceEnabled: boolean;
++    workspaceOpen: boolean;
++    workspaceRoot: 'components' | 'www';
++    workspacePath: string;
++    workspaceRows: WorkspaceEntry[];
++    workspacePreview: string | null;
++    workspaceSelected: string;
++    workspaceStatus: string;
++    workspaceBusy: boolean;
++}
++
++// Optional Web Speech API; do not assume every browser implements it.
++interface BrowserRecognition {
++    lang: string;
++    continuous: boolean;
++    interimResults: boolean;
++    onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
++    onerror: ((event: { error: string }) => void) | null;
++    onend: (() => void) | null;
++    start(): void;
++    stop(): void;
++    abort(): void;
++}
++
++type BrowserRecognitionConstructor = new () => BrowserRecognition;
++
++interface VoiceSession {
++    engine: BrowserRecognition;
++    generation: number;
++    base: string;
++    timeout?: ReturnType<typeof setTimeout>;
++}
++
++interface HARecording {
++    id: string;
++    generation: number;
++    language: string;
++    base: string;
++    context: AudioContext;
++    rate: number;
++    phase: 'starting' | 'recording' | 'ready' | 'transcribing';
++    stream?: MediaStream;
++    source?: MediaStreamAudioSourceNode;
++    processor?: ScriptProcessorNode;
++    timer?: number;
++    chunks: Float32Array[];
++    frames: number;
++    submitted: boolean;
++}
++
++interface WorkspaceEntry {
++    name: string;
++    kind: 'directory' | 'file';
++    path?: string;
++    size?: number;
++    mtime?: number;
++}
++
++interface WorkspaceResult {
++    status: string;
++    entries?: WorkspaceEntry[];
++    text?: string;
++    truncated?: boolean;
 +}
 +
 +interface MobileKey {
@@ -54,7 +125,14 @@ index b42bf15..4647c7f 100644
      private container: HTMLElement;
      private xterm: Xterm;
 +    private host: HTMLElement;
-+    private touchStartY?: number;
++    private touchLast?: { x: number; y: number };
++    private touchPendingY = 0;
++    private clipboardGeneration = 0;
++    private clipboardArea?: HTMLTextAreaElement;
++    private voiceSession?: VoiceSession;
++    private haRecording?: HARecording;
++    private workspaceGeneration = 0;
++    private touchAxis?: 'vertical' | 'horizontal';
 +    private keyboardViewport?: VisualViewport;
 +    private keyboardBaseViewportHeight = 0;
 +    private keyboardBaseHostHeight = 0;
@@ -72,6 +150,23 @@ index b42bf15..4647c7f 100644
 +            shift: false,
 +            shiftLock: false,
 +            selectionMode: false,
++            clipboardMode: null,
++            clipboardText: '',
++            clipboardStatus: '',
++            voiceActive: false,
++            voiceLanguage: navigator.language || 'en-US',
++            voiceMode: 'browser',
++            haSttEnabled: false,
++            haVoiceReady: false,
++            workspaceEnabled: false,
++            workspaceOpen: false,
++            workspaceRoot: 'components',
++            workspacePath: '',
++            workspaceRows: [],
++            workspacePreview: null,
++            workspaceSelected: '',
++            workspaceStatus: '',
++            workspaceBusy: false,
 +        };
 +        this.xterm = new Xterm(props, this.showModal, this.transformInput);
      }
@@ -81,14 +176,16 @@ index b42bf15..4647c7f 100644
          await this.xterm.refreshToken();
          this.xterm.open(this.container);
 +        if (this.touchControls) {
-+            const selectionMode = this.xterm.toggleNativeSelection();
-+            this.setState({ selectionMode });
++            // Normal touch scrolling is the default; native selection remains explicit via Sel.
 +            this.installKeyboardAvoidance();
 +        }
          this.xterm.connect();
      }
  
      componentWillUnmount() {
++        this.clipboardGeneration++;
++        this.workspaceGeneration++;
++        this.cancelVoice();
 +        this.uninstallKeyboardAvoidance();
          this.xterm.dispose();
      }
@@ -166,6 +263,14 @@ index b42bf15..4647c7f 100644
 +                    if (!this.touchControls) this.container = c as HTMLElement;
 +                }}
 +            >
++                <nav class="codex-workspace-tools" aria-label="Terminal workspace tools">
++                    <button type="button" onClick={this.openCopy}>Copy</button>
++                    <button type="button" onClick={this.openPaste}>Paste</button>
++                    <button type="button" onClick={this.openVoice}>Voice</button>
++                    {this.state.workspaceEnabled && <button type="button" onClick={this.openWorkspace}>Files</button>}
++                </nav>
++                {this.renderClipboardDialog()}
++                {this.renderWorkspaceDialog()}
 +                {this.touchControls && (
 +                    <div
 +                        class="terminal-viewport"
@@ -194,10 +299,501 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +203,280 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +308,792 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
++    @bind
++    private setWorkspaceEnabled(enabled: boolean) {
++        this.setState({ workspaceEnabled: enabled });
++        if (!enabled) this.closeWorkspace();
++    }
++
++    @bind
++    private openWorkspace() {
++        this.closeClipboard();
++        this.setState({ workspaceOpen: true });
++        void this.loadWorkspace('components', 'list', '');
++    }
++
++    @bind
++    private closeWorkspace() {
++        this.workspaceGeneration++;
++        this.setState({ workspaceOpen: false, workspaceRows: [], workspacePreview: null, workspaceSelected: '', workspaceBusy: false, workspaceStatus: '' });
++    }
++
++    private async loadWorkspace(root: 'components' | 'www', op: 'list' | 'preview' | 'recent' | 'diff', path: string) {
++        if (this.state.workspaceBusy) return;
++        const generation = ++this.workspaceGeneration;
++        this.setState({ workspaceBusy: true, workspaceRoot: root, workspaceStatus: 'Loading…', workspacePreview: null, workspaceSelected: '', ...((op === 'list' || op === 'recent') ? { workspaceRows: [], workspacePath: op === 'list' ? path : '' } : {}) });
++        try {
++            const response = JSON.parse(await this.xterm.workspaceRequest(root, op, path)) as WorkspaceResult;
++            if (generation !== this.workspaceGeneration) return;
++            if (response.status !== 'OK') throw new Error('Unavailable or outside permitted source scope');
++            this.setState({
++                workspaceStatus: response.truncated ? 'Limited result; more data may exist.' : op === 'diff' ? 'HEAD vs working file (read-only).' : '',
++                ...((op === 'preview' || op === 'diff') ? { workspacePreview: typeof response.text === 'string' ? response.text : '', workspaceSelected: path }
++                    : { workspaceRows: Array.isArray(response.entries) ? response.entries : [] })
++            });
++        } catch (_error) {
++            if (generation === this.workspaceGeneration) this.setState({ workspaceStatus: 'Workspace request unavailable. Retry or reconnect.' });
++        } finally {
++            if (generation === this.workspaceGeneration) this.setState({ workspaceBusy: false });
++        }
++    }
++
++    private selectWorkspaceEntry(entry: WorkspaceEntry) {
++        const { workspaceRoot, workspacePath } = this.state;
++        const path = entry.path || [workspacePath, entry.name].filter(Boolean).join('/');
++        void this.loadWorkspace(workspaceRoot, entry.kind === 'directory' ? 'list' : 'preview', path);
++    }
++
++    private renderWorkspaceDialog() {
++        const { workspaceOpen, workspaceRoot, workspacePath, workspaceRows, workspacePreview, workspaceSelected, workspaceStatus, workspaceBusy } = this.state;
++        if (!workspaceOpen) return null;
++        const absolute = '/homeassistant/' + (workspaceRoot === 'components' ? 'custom_components' : 'www') + '/' + workspaceSelected;
++        return (
++            <div class="codex-clipboard-shade" onKeyDown={event => {
++                if (event.key === 'Escape') { event.preventDefault(); this.closeWorkspace(); }
++            }}>
++                <section class="codex-clipboard-dialog" role="dialog" aria-modal="true" aria-label="Read-only workspace explorer">
++                    <strong>Files · read-only</strong>
++                    <div class="codex-clipboard-actions">
++                        <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace('components', 'list', '')}>Components</button>
++                        <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace('www', 'list', '')}>WWW</button>
++                        <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace(workspaceRoot, 'recent', '')}>Recent</button>
++                        <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace(workspaceRoot, 'list', workspacePath.split('/').slice(0, -1).join('/'))}>Up</button>
++                        <button type="button" onClick={this.closeWorkspace}>Close</button>
++                    </div>
++                    <small>{workspaceRoot}/{workspacePath}</small>
++                    <small role="status">{workspaceStatus}</small>
++                    <div class="codex-workspace-list">
++                        {workspaceRows.map(entry => (
++                            <button type="button" key={entry.path || entry.name} disabled={workspaceBusy} onClick={() => this.selectWorkspaceEntry(entry)}>
++                                {entry.kind === 'directory' ? '▸ ' : '· '}{entry.path || entry.name}
++                            </button>
++                        ))}
++                    </div>
++                    {workspacePreview !== null && (
++                        <div>
++                            <input class="codex-workspace-path" readOnly value={absolute} aria-label="Selected file path" onFocus={event => (event.currentTarget as HTMLInputElement).select()} />
++                            <div class="codex-clipboard-actions">
++                                <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace(workspaceRoot, 'preview', workspaceSelected)}>Source</button>
++                                <button type="button" disabled={workspaceBusy} onClick={() => void this.loadWorkspace(workspaceRoot, 'diff', workspaceSelected)}>Git diff</button>
++                            </div>
++                            <textarea readOnly value={workspacePreview} aria-label="File preview" />
++                        </div>
++                    )}
++                </section>
++            </div>
++        );
++    }
++
++    @bind
++    private openCopy() {
++        this.closeWorkspace();
++        this.cancelVoice();
++        this.clipboardGeneration++;
++        const value = this.xterm.clipboardOutput('selection') || this.xterm.clipboardOutput('screen');
++        this.setState({ clipboardMode: 'copy', clipboardText: value, clipboardStatus: 'Review or select the text to copy.' });
++    }
++
++    @bind
++    private async openPaste() {
++        this.closeWorkspace();
++        this.cancelVoice();
++        const generation = ++this.clipboardGeneration;
++        this.setState({ clipboardMode: 'paste', clipboardText: '', clipboardStatus: 'Paste here manually if clipboard access is unavailable.' });
++        const clipboard = navigator.clipboard;
++        if (!clipboard) return;
++        try {
++            // Access only during an explicit toolbar click, never on startup or focus.
++            if (typeof clipboard.read === 'function') {
++                const items = await clipboard.read();
++                if (generation !== this.clipboardGeneration) return;
++                const image = items.find(item => item.types.includes('image/png'));
++                if (image) {
++                    const blob = await image.getType('image/png');
++                    if (generation !== this.clipboardGeneration) return;
++                    const started = await this.xterm.pasteClipboardImage(blob);
++                    if (generation !== this.clipboardGeneration) return;
++                    if (started) this.closeClipboard();
++                    else this.setState({ clipboardStatus: 'Image not transferred. Use the existing upload picker or native paste.' });
++                    return;
++                }
++                const text = items.find(item => item.types.includes('text/plain'));
++                if (text) {
++                    const value = await (await text.getType('text/plain')).text();
++                    if (generation === this.clipboardGeneration) this.setState({ clipboardText: value, clipboardStatus: 'Review before inserting.' });
++                }
++            } else if (typeof clipboard.readText === 'function') {
++                const value = await clipboard.readText();
++                if (generation === this.clipboardGeneration) this.setState({ clipboardText: value, clipboardStatus: 'Review before inserting.' });
++            }
++        } catch (_error) {
++            // HTTP, WebKit and permission-denied clients retain native textarea paste.
++            if (generation === this.clipboardGeneration) this.setState({ clipboardStatus: 'Clipboard access blocked. Paste into the box manually.' });
++        }
++    }
++
++    @bind
++    private closeClipboard() {
++        this.cancelVoice();
++        this.clipboardGeneration++;
++        this.setState({ clipboardMode: null, clipboardText: '', clipboardStatus: '' });
++    }
++
++    private recognitionConstructor(): BrowserRecognitionConstructor | undefined {
++        const browser = window as Window & {
++            SpeechRecognition?: BrowserRecognitionConstructor;
++            webkitSpeechRecognition?: BrowserRecognitionConstructor;
++        };
++        return browser.SpeechRecognition || browser.webkitSpeechRecognition;
++    }
++
++    @bind
++    private openVoice() {
++        this.closeWorkspace();
++        this.cancelVoice();
++        this.clipboardGeneration++;
++        this.setState({ clipboardMode: 'voice', clipboardText: '', clipboardStatus: 'Review text before inserting. Browser speech may use an external speech service.' });
++    }
++
++    private cancelVoice() {
++        this.cancelHARecording();
++        const session = this.voiceSession;
++        this.voiceSession = undefined;
++        if (session) {
++            if (session.timeout !== undefined) clearTimeout(session.timeout);
++            session.engine.onresult = null;
++            session.engine.onerror = null;
++            session.engine.onend = null;
++            try { session.engine.abort(); } catch (_error) { /* already stopped */ }
++        }
++        if (this.state.voiceActive) this.setState({ voiceActive: false });
++    }
++
++    private finishVoice(session: VoiceSession, status: string) {
++        if (this.voiceSession !== session || session.generation !== this.clipboardGeneration) return;
++        this.cancelVoice();
++        this.setState({ clipboardStatus: status });
++    }
++
++    @bind
++    private startVoice() {
++        if (this.voiceSession || this.haRecording || this.state.clipboardMode !== 'voice') return;
++        if (this.state.voiceMode === 'ha') { void this.startHARecording(); return; }
++        const Recognition = this.recognitionConstructor();
++        if (!window.isSecureContext || !Recognition) {
++            this.setState({ clipboardStatus: 'Browser recognition unavailable. Use keyboard dictation or type in the text box.' });
++            return;
++        }
++        const language = this.state.voiceLanguage.trim();
++        if (!/^[a-zA-Z]{2,8}(-[a-zA-Z0-9]{1,8}){0,3}$/.test(language)) {
++            this.setState({ clipboardStatus: 'Choose a language such as de-DE or en-US.' });
++            return;
++        }
++        let session: VoiceSession | undefined;
++        try {
++            const engine = new Recognition();
++            engine.lang = language;
++            engine.continuous = true;
++            engine.interimResults = true;
++            session = { engine, generation: this.clipboardGeneration, base: this.state.clipboardText };
++            const active = session;
++            this.voiceSession = active;
++            engine.onresult = event => {
++                if (this.voiceSession !== active || active.generation !== this.clipboardGeneration) return;
++                const text = Array.from(event.results).map(result => result[0]?.transcript || '').join(' ');
++                const combined = [active.base.trimEnd(), text].filter(Boolean).join(' ');
++                this.setState({ clipboardText: combined.slice(0, 16384) });
++                if (combined.length >= 16384) this.stopVoice();
++            };
++            engine.onerror = event => this.finishVoice(active, event.error === 'not-allowed'
++                ? 'Microphone permission denied. Use keyboard dictation or type.'
++                : 'Speech recognition unavailable. Review or edit the partial text.');
++            engine.onend = () => this.finishVoice(active, 'Recording ended. Review or append another recording.');
++            active.timeout = setTimeout(() => this.stopVoice(), 120000);
++            this.setState({ voiceActive: true, clipboardStatus: 'Listening (up to 120 seconds). Stop to review.' });
++            // Microphone access happens only after the explicit Start click.
++            engine.start();
++        } catch (_error) {
++            if (session) this.finishVoice(session, 'Speech recognition could not start.');
++            else this.setState({ clipboardStatus: 'Speech recognition unavailable.' });
++        }
++    }
++
++    @bind
++    private stopVoice() {
++        if (this.haRecording) { this.stopHARecording(); return; }
++        const session = this.voiceSession;
++        if (!session) return;
++        if (session.timeout !== undefined) clearTimeout(session.timeout);
++        session.timeout = setTimeout(() => this.finishVoice(session, 'Recording stopped. Review the text.'), 5000);
++        try { session.engine.stop(); } catch (_error) {
++            this.finishVoice(session, 'Recording stopped. Review the text.');
++        }
++    }
++
++    @bind
++    private setHASttEnabled(enabled: boolean) {
++        this.setState({ haSttEnabled: enabled });
++        if (!enabled) {
++            this.cancelHARecording();
++            this.setState({ voiceMode: 'browser' });
++        }
++    }
++
++    private releaseHARecording(recording: HARecording) {
++        if (recording.timer !== undefined) window.clearTimeout(recording.timer);
++        recording.timer = undefined;
++        if (recording.processor) {
++            recording.processor.onaudioprocess = null;
++            recording.processor.disconnect();
++        }
++        recording.source?.disconnect();
++        recording.stream?.getTracks().forEach(track => track.stop());
++        if (recording.context.state !== 'closed') void recording.context.close().catch(() => {});
++    }
++
++    private cancelHARecording() {
++        const recording = this.haRecording;
++        this.haRecording = undefined;
++        if (!recording) return;
++        this.releaseHARecording(recording);
++        recording.chunks.length = 0;
++        if (recording.submitted) void this.xterm.sttRequest('c', recording.id).catch(() => {});
++        this.setState({ haVoiceReady: false, voiceActive: false });
++    }
++
++    private haRecordingCurrent(recording: HARecording): boolean {
++        return this.haRecording === recording && recording.generation === this.clipboardGeneration;
++    }
++
++    private finishHARecording(recording: HARecording, status: string) {
++        if (!this.haRecordingCurrent(recording)) return;
++        this.haRecording = undefined;
++        this.releaseHARecording(recording);
++        recording.chunks.length = 0;
++        this.setState({ voiceActive: false, haVoiceReady: false, clipboardStatus: status });
++    }
++
++    private async startHARecording() {
++        const language = this.state.voiceLanguage.trim();
++        if (!this.state.haSttEnabled || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
++            this.setState({ clipboardStatus: 'HA recording unavailable. Use browser speech or OS keyboard dictation.' });
++            return;
++        }
++        if (!/^[a-zA-Z]{2,3}([-_][a-zA-Z0-9]{2,8}){0,2}$/.test(language)) {
++            this.setState({ clipboardStatus: 'Choose a language such as de-DE or en-US.' });
++            return;
++        }
++        let recording: HARecording | undefined;
++        try {
++            const random = new Uint8Array(16);
++            crypto.getRandomValues(random);
++            const id = Array.from(random, value => value.toString(16).padStart(2, '0')).join('');
++            const context = new AudioContext();
++            recording = { id, generation: this.clipboardGeneration, language, base: this.state.clipboardText,
++                context, rate: context.sampleRate, phase: 'starting', chunks: [], frames: 0, submitted: false };
++            const active = recording;
++            this.haRecording = active;
++            this.setState({ voiceActive: true, haVoiceReady: false, clipboardStatus: 'Requesting microphone permission…' });
++            active.timer = window.setTimeout(() => this.finishHARecording(active, 'Microphone startup timed out.'), 20000);
++            if (active.rate < 8000 || active.rate > 192000) throw new Error('Unsupported device sample rate');
++            // Start the audio context in the explicit click gesture; don't wait before requesting permission.
++            void context.resume().catch(() => {});
++            const stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1 }, video: false });
++            if (!this.haRecordingCurrent(active)) { stream.getTracks().forEach(track => track.stop()); return; }
++            active.stream = stream;
++            active.source = context.createMediaStreamSource(stream);
++            // Compatibility capture path for browsers with no usable AudioWorklet module.
++            // Silence output; keep audio only in bounded memory until explicit Transcribe.
++            active.processor = context.createScriptProcessor(4096, 1, 1);
++            active.processor.onaudioprocess = event => {
++                if (!this.haRecordingCurrent(active) || active.phase !== 'recording') return;
++                const remaining = Math.max(0, Math.floor(active.rate * 60) - active.frames);
++                const input = event.inputBuffer.getChannelData(0);
++                if (remaining > 0) {
++                    const chunk = input.slice(0, remaining);
++                    active.chunks.push(chunk);
++                    active.frames += chunk.length;
++                }
++                event.outputBuffer.getChannelData(0).fill(0);
++                if (active.frames >= active.rate * 60) this.stopHARecording();
++            };
++            active.source.connect(active.processor);
++            active.processor.connect(context.destination);
++            await context.resume();
++            if (!this.haRecordingCurrent(active)) return;
++            if (active.timer !== undefined) window.clearTimeout(active.timer);
++            active.phase = 'recording';
++            active.timer = window.setTimeout(() => this.stopHARecording(), 60000);
++            this.setState({ clipboardStatus: 'Recording locally (max 60 seconds). Stop, then choose Transcribe in HA.' });
++        } catch (_error) {
++            if (recording) this.finishHARecording(recording, 'Audio recording could not start. Check microphone permissions.');
++            else this.setState({ clipboardStatus: 'Audio recording unavailable.' });
++        }
++    }
++
++    private stopHARecording() {
++        const recording = this.haRecording;
++        if (!recording) return;
++        if (recording.phase === 'starting') {
++            this.finishHARecording(recording, 'Recording cancelled.');
++            return;
++        }
++        if (recording.phase !== 'recording') return;
++        recording.phase = 'ready';
++        this.releaseHARecording(recording);
++        if (!recording.frames) {
++            this.finishHARecording(recording, 'No audio captured.');
++            return;
++        }
++        this.setState({ haVoiceReady: true, clipboardStatus: 'Recording stopped. Audio has not been sent. Choose Transcribe in HA or Cancel.' });
++    }
++
++    @bind
++    private async transcribeHARecording() {
++        const recording = this.haRecording;
++        if (!recording || recording.phase !== 'ready') return;
++        recording.phase = 'transcribing';
++        this.setState({ haVoiceReady: false, clipboardStatus: 'Transcribing with configured HA provider…' });
++        try {
++            const samples = new Float32Array(recording.frames);
++            let offset = 0;
++            for (const chunk of recording.chunks) {
++                samples.set(chunk, offset);
++                offset += chunk.length;
++            }
++            recording.chunks.length = 0;
++            let pcmSamples = samples;
++            if (recording.rate !== 16000) {
++                const count = Math.min(960000, Math.ceil(recording.frames * 16000 / recording.rate));
++                const offline = new OfflineAudioContext(1, count, 16000);
++                const buffer = offline.createBuffer(1, recording.frames, recording.rate);
++                buffer.getChannelData(0).set(samples);
++                const source = offline.createBufferSource();
++                source.buffer = buffer;
++                source.connect(offline.destination);
++                source.start();
++                pcmSamples = (await offline.startRendering()).getChannelData(0);
++            }
++            if (!this.haRecordingCurrent(recording)) return;
++            const bytes = new Uint8Array(Math.min(960000, pcmSamples.length) * 2);
++            const view = new DataView(bytes.buffer);
++            for (let i = 0; i < bytes.length / 2; i++) {
++                const value = Number.isFinite(pcmSamples[i]) ? Math.max(-1, Math.min(1, pcmSamples[i])) : 0;
++                view.setInt16(i * 2, Math.round(value * (value < 0 ? 32768 : 32767)), true);
++            }
++            recording.submitted = true;
++            let response = JSON.parse(await this.xterm.sttRequest('s', recording.id, recording.language, bytes));
++            const deadline = Date.now() + 60000;
++            while (response.status === 'pending' && Date.now() < deadline && this.haRecordingCurrent(recording)) {
++                await new Promise<void>(resolve => window.setTimeout(resolve, 1000));
++                if (!this.haRecordingCurrent(recording)) break;
++                response = JSON.parse(await this.xterm.sttRequest('p', recording.id));
++            }
++            if (!this.haRecordingCurrent(recording)) {
++                void this.xterm.sttRequest('c', recording.id).catch(() => {});
++                return;
++            }
++            if (response.status !== 'done' || typeof response.text !== 'string') {
++                if (response.status === 'pending') void this.xterm.sttRequest('c', recording.id).catch(() => {});
++                throw new Error('Transcription unavailable');
++            }
++            this.setState({ clipboardText: [recording.base.trimEnd(), response.text].filter(Boolean).join(' ').slice(0, 16384) });
++            this.finishHARecording(recording, 'Transcript ready. Review and edit before inserting.');
++        } catch (_error) {
++            if (recording.submitted) void this.xterm.sttRequest('c', recording.id).catch(() => {});
++            this.finishHARecording(recording, 'HA transcription unavailable or busy. Check provider/language and retry. Audio is not automatically resent.');
++        }
++    }
++
++    @bind
++    private async copyClipboardText() {
++        const generation = this.clipboardGeneration;
++        const text = this.state.clipboardText;
++        try {
++            if (typeof navigator.clipboard?.writeText !== 'function') throw new Error('unavailable');
++            await navigator.clipboard.writeText(text);
++            if (generation === this.clipboardGeneration) this.setState({ clipboardStatus: 'Copied.' });
++        } catch (_error) {
++            if (generation !== this.clipboardGeneration) return;
++            this.clipboardArea?.focus();
++            this.clipboardArea?.select();
++            this.setState({ clipboardStatus: 'Browser clipboard unavailable. Use native Copy on the selected text.' });
++        }
++    }
++
++    @bind
++    private insertClipboardText() {
++        if (this.state.voiceActive) return;
++        const error = this.xterm.insertClipboardText(this.state.clipboardText);
++        if (error) {
++            this.setState({ clipboardStatus: error });
++            return;
++        }
++        this.closeClipboard();
++        this.xterm.focus();
++    }
++
++    private renderClipboardDialog() {
++        const { clipboardMode, clipboardText, clipboardStatus, voiceActive, voiceLanguage, voiceMode, haSttEnabled, haVoiceReady } = this.state;
++        if (!clipboardMode) return null;
++        const title = clipboardMode === 'copy' ? 'Copy terminal text' : clipboardMode === 'voice' ? 'Voice input' : 'Paste into terminal';
++        return (
++            <div class="codex-clipboard-shade" onKeyDown={event => {
++                if (event.key === 'Escape') { event.preventDefault(); this.closeClipboard(); }
++            }}>
++                <section class="codex-clipboard-dialog" role="dialog" aria-modal="true" aria-label={title}>
++                    <strong>{title}</strong>
++                    {clipboardMode === 'voice' && (
++                        <div>
++                            <small>{voiceMode === 'ha' ? 'Audio is sent only after you choose Transcribe in HA; the configured HA STT provider may be cloud-based.' : "Browser speech may be processed by the browser's speech provider. Recording is optional; OS keyboard dictation also works in the text box."}</small>
++                            {haSttEnabled && (
++                                <div class="codex-clipboard-actions">
++                                    <button type="button" disabled={voiceActive} aria-pressed={voiceMode === 'browser'} onClick={() => this.setState({ voiceMode: 'browser' })}>Browser speech</button>
++                                    <button type="button" disabled={voiceActive} aria-pressed={voiceMode === 'ha'} onClick={() => this.setState({ voiceMode: 'ha' })}>HA STT</button>
++                                </div>
++                            )}
++                            <div class="codex-clipboard-actions">
++                                <label>Language <input value={voiceLanguage} disabled={voiceActive}
++                                    onInput={event => this.setState({ voiceLanguage: (event.currentTarget as HTMLInputElement).value })} /></label>
++                                <button type="button" onClick={this.startVoice} disabled={voiceActive || !window.isSecureContext || (voiceMode === 'browser' ? !this.recognitionConstructor() : !haSttEnabled || !navigator.mediaDevices?.getUserMedia || !window.AudioContext)}>Start recording</button>
++                                <button type="button" onClick={this.stopVoice} disabled={!voiceActive || haVoiceReady}>Stop</button>
++                                {voiceMode === 'ha' && <button type="button" onClick={() => void this.transcribeHARecording()} disabled={!haVoiceReady}>Transcribe in HA</button>}
++                                {voiceActive && <button type="button" onClick={() => { this.cancelVoice(); this.setState({ clipboardStatus: 'Recording cancelled; any already submitted request may finish at the provider.' }); }}>Cancel</button>}
++                            </div>
++                        </div>
++                    )}
++                    {clipboardMode === 'copy' && (
++                        <div class="codex-clipboard-actions">
++                            <button type="button" onClick={() => this.setState({ clipboardText: this.xterm.clipboardOutput('selection') })}>Selection</button>
++                            <button type="button" onClick={() => this.setState({ clipboardText: this.xterm.clipboardOutput('screen') })}>Screen</button>
++                            <button type="button" onClick={() => this.setState({ clipboardText: this.xterm.clipboardOutput('all') })}>History (max 10k lines)</button>
++                        </div>
++                    )}
++                    <textarea ref={element => (this.clipboardArea = element as HTMLTextAreaElement)}
++                        aria-label="Clipboard text" value={clipboardText} readOnly={voiceActive}
++                        onInput={event => {
++                            // A late browser permission response must not replace a user's manual edit.
++                            if (this.state.clipboardMode === 'paste') this.clipboardGeneration++;
++                            this.setState({ clipboardText: (event.currentTarget as HTMLTextAreaElement).value });
++                        }}
++                    />
++                    <small role="status">{clipboardStatus}</small>
++                    <div class="codex-clipboard-actions">
++                        {clipboardMode === 'copy'
++                            ? <button type="button" onClick={this.copyClipboardText}>Copy text</button>
++                            : <button type="button" onClick={this.insertClipboardText} disabled={!clipboardText || voiceActive}>Insert without Enter</button>}
++                        <button type="button" onClick={this.closeClipboard}>Close</button>
++                    </div>
++                </section>
++            </div>
++        );
++    }
++
 +    @bind
 +    private renderMobileKey(key: MobileKey) {
 +        return (
@@ -370,7 +966,7 @@ index b42bf15..4647c7f 100644
 +
 +    private toggleSelectionMode() {
 +        const selectionMode = this.xterm.toggleNativeSelection();
-+        this.touchStartY = undefined;
++        this.cancelTouchScroll();
 +        this.setState({ selectionMode, ctrl: false, alt: false, shift: false });
 +    }
 +
@@ -402,33 +998,54 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private startTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (event.touches.length === 1) this.touchStartY = event.touches[0].clientY;
++        this.cancelTouchScroll();
++        if (this.state.selectionMode || event.touches.length !== 1) return;
++        const touch = event.touches[0];
++        this.touchLast = { x: touch.clientX, y: touch.clientY };
 +    }
 +
 +    @bind
 +    private continueTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (this.touchStartY !== undefined && event.touches.length === 1) event.preventDefault();
++        if (this.state.selectionMode || event.touches.length !== 1) {
++            this.cancelTouchScroll();
++            return;
++        }
++        if (!this.touchLast) return;
++        const touch = event.touches[0];
++        const dy = this.touchLast.y - touch.clientY;
++        const dx = this.touchLast.x - touch.clientX;
++        // xterm may already own the native viewport gesture. Never scroll twice.
++        if (event.defaultPrevented) {
++            this.touchLast = { x: touch.clientX, y: touch.clientY };
++            this.touchPendingY = 0;
++            return;
++        }
++        if (!this.touchAxis) {
++            if (Math.max(Math.abs(dx), Math.abs(dy)) < 6) return;
++            this.touchAxis = Math.abs(dy) > Math.abs(dx) ? 'vertical' : 'horizontal';
++        }
++        this.touchLast = { x: touch.clientX, y: touch.clientY };
++        if (this.touchAxis !== 'vertical' || !event.cancelable) return;
++        this.touchPendingY += dy;
++        const step = this.xterm.touchRowHeight();
++        const lines = Math.trunc(this.touchPendingY / step);
++        if (!lines) return;
++        this.touchPendingY -= lines * step;
++        // Bound mouse reports per move; do not generate any terminal input keys.
++        const bounded = Math.max(-12, Math.min(12, lines));
++        if (this.xterm.scrollTouchRows(bounded, touch.clientX, touch.clientY)) event.preventDefault();
 +    }
 +
 +    @bind
-+    private finishTouchScroll(event: TouchEvent) {
-+        if (this.state.selectionMode) return;
-+        if (this.touchStartY === undefined || event.changedTouches.length !== 1) return;
-+
-+        const distance = event.changedTouches[0].clientY - this.touchStartY;
-+        this.touchStartY = undefined;
-+        if (Math.abs(distance) < 32) return;
-+
-+        const page = distance > 0 ? 'up' : 'down';
-+        const key = mobileKeys.find(candidate => candidate.page === page);
-+        if (key) this.sendMobileKey(key);
++    private finishTouchScroll() {
++        this.cancelTouchScroll();
 +    }
 +
 +    @bind
 +    private cancelTouchScroll() {
-+        this.touchStartY = undefined;
++        this.touchLast = undefined;
++        this.touchPendingY = 0;
++        this.touchAxis = undefined;
 +    }
 +
 +    @bind
@@ -550,7 +1167,7 @@ index b643f92..47391b5 100644
  
      dispose() {
          for (const d of this.disposables) {
-@@ -109,8 +150,24 @@
+@@ -109,8 +150,93 @@
              d.dispose();
          }
          this.disposables.length = 0;
@@ -572,10 +1189,79 @@ index b643f92..47391b5 100644
 +        this.terminal.scrollToBottom();
 +    }
 +
++    public clipboardOutput(scope: 'selection' | 'screen' | 'all'): string {
++        const terminal = this.terminal;
++        if (scope === 'selection') return terminal.getSelection().slice(0, 1024 * 1024);
++        const buffer = terminal.buffer.active;
++        const end = scope === 'screen' ? Math.min(buffer.length, buffer.viewportY + terminal.rows) : buffer.length;
++        const start = scope === 'screen' ? buffer.viewportY : Math.max(0, end - 10000);
++        const rows: string[] = [];
++        let chars = 0;
++        for (let i = end - 1; i >= start; i--) {
++            const line = buffer.getLine(i);
++            if (!line) continue;
++            const value = line.translateToString(true);
++            if (chars + value.length + 1 > 1024 * 1024) break;
++            rows.push(value + (buffer.getLine(i + 1)?.isWrapped && i + 1 < end ? '' : '\n'));
++            chars += value.length + 1;
++        }
++        return rows.reverse().join('').trimEnd();
++    }
++
++    public insertClipboardText(value: string): string | null {
++        if (this.socket?.readyState !== WebSocket.OPEN) return 'Terminal disconnected.';
++        const text = value.replace(/\r\n?/g, '\n');
++        if (!text || text.length > 128 * 1024) return 'Paste must contain 1–131072 characters.';
++        for (let i = 0; i < text.length; i++) {
++            const code = text.charCodeAt(i);
++            if ((code < 32 && code !== 9 && code !== 10) || (code >= 127 && code <= 159)) {
++                return 'Control characters are not allowed.';
++            }
++        }
++        const bracketed = this.terminal.modes.bracketedPasteMode;
++        if (!bracketed && /[\n\t]/.test(text)) return 'Multiline/tab paste requires bracketed paste mode.';
++        // Bypass one-shot toolbar modifiers and do not send a submit key.
++        this.sendData(bracketed ? '\x1b[200~' + text.replace(/\n/g, '\r') + '\x1b[201~' : text);
++        return null;
++    }
++
++    public touchRowHeight(): number {
++        const terminal = this.terminal;
++        return Math.max(1, (terminal.element?.getBoundingClientRect().height ?? 1) / Math.max(1, terminal.rows));
++    }
++
++    public scrollTouchRows(lines: number, x: number, y: number): boolean {
++        const terminal = this.terminal;
++        const element = terminal.element;
++        if (!element || this.nativeSelectionMode || !Number.isInteger(lines) || !lines) return false;
++        // xterm's mouse-reporting path must receive wheel events, not arrow keys.
++        if (element.classList.contains('enable-mouse-events')) {
++            if (this.socket?.readyState !== WebSocket.OPEN) return false;
++            const count = Math.min(12, Math.abs(lines));
++            for (let i = 0; i < count; i++) {
++                element.dispatchEvent(new WheelEvent('wheel', {
++                    deltaY: Math.sign(lines) * this.touchRowHeight(),
++                    deltaMode: 0,
++                    clientX: x,
++                    clientY: y,
++                    bubbles: true,
++                    cancelable: true,
++                }));
++            }
++            return true;
++        }
++        // In the alternate screen without mouse reporting, wheel input may be
++        // converted to arrows. Never send that input to the agent prompt.
++        const buffer = terminal.buffer.active;
++        if (buffer.type !== 'normal' || buffer.length <= terminal.rows) return false;
++        terminal.scrollLines(lines);
++        return true;
++    }
++
      @bind
      private register<T extends IDisposable>(d: T): T {
          this.disposables.push(d);
-@@ -123,6 +180,35 @@
+@@ -123,6 +249,35 @@
      }
  
      @bind
@@ -611,7 +1297,7 @@ index b643f92..47391b5 100644
      public async refreshToken() {
          try {
              const resp = await fetch(this.options.tokenUrl);
-@@ -149,6 +235,8 @@
+@@ -149,6 +304,8 @@
      @bind
      public open(parent: HTMLElement) {
          this.terminal = new Terminal(this.options.termOptions);
@@ -620,7 +1306,7 @@ index b643f92..47391b5 100644
          const { terminal, fitAddon, overlayAddon } = this;
          window.term = terminal as TtydTerminal;
          window.term.fit = () => {
-@@ -160,9 +248,154 @@
+@@ -160,9 +317,154 @@
          terminal.loadAddon(new WebLinksAddon());
  
          terminal.open(parent);
@@ -775,7 +1461,7 @@ index b643f92..47391b5 100644
      @bind
      private initListeners() {
          const { terminal, fitAddon, overlayAddon, register, sendData } = this;
-@@ -173,7 +406,7 @@
+@@ -173,7 +475,7 @@
                  }
              })
          );
@@ -784,7 +1470,7 @@ index b643f92..47391b5 100644
          register(terminal.onBinary(data => sendData(Uint8Array.from(data, v => v.charCodeAt(0)))));
          register(
              terminal.onResize(({ cols, rows }) => {
-@@ -223,7 +456,10 @@
+@@ -223,7 +525,10 @@
      @bind
      public sendData(data: string | Uint8Array) {
          const { socket, textEncoder } = this;
@@ -796,7 +1482,7 @@ index b643f92..47391b5 100644
  
          if (typeof data === 'string') {
              const payload = new Uint8Array(data.length * 3 + 1);
-@@ -239,6 +475,42 @@
+@@ -239,6 +544,42 @@
      }
  
      @bind
@@ -839,7 +1525,7 @@ index b643f92..47391b5 100644
      public connect() {
          this.socket = new WebSocket(this.options.wsUrl, ['tty']);
          const { socket, register } = this;
-@@ -247,12 +519,19 @@
+@@ -247,12 +588,19 @@
          register(addEventListener(socket, 'open', this.onSocketOpen));
          register(addEventListener(socket, 'message', this.onSocketData as EventListener));
          register(addEventListener(socket, 'close', this.onSocketClose as EventListener));
@@ -860,7 +1546,7 @@ index b643f92..47391b5 100644
  
          const { textEncoder, terminal, overlayAddon } = this;
          const msg = JSON.stringify({ AuthToken: this.token, columns: terminal.cols, rows: terminal.rows });
-@@ -274,26 +553,24 @@
+@@ -274,26 +622,24 @@
      @bind
      private onSocketClose(event: CloseEvent) {
          console.log(`[ttyd] websocket connection closed with code: ${event.code}`);
@@ -902,7 +1588,7 @@ index b643f92..47391b5 100644
          }
      }
  
-@@ -379,7 +656,8 @@
+@@ -379,7 +725,8 @@
          for (const [key, value] of Object.entries(prefs)) {
              switch (key) {
                  case 'rendererType':
@@ -916,7 +1602,7 @@ diff --git a/html/src/style/index.scss b/html/src/style/index.scss
 index 0f9244b..c8b266c 100644
 --- a/html/src/style/index.scss
 +++ b/html/src/style/index.scss
-@@ -7,12 +7,129 @@ body {
+@@ -7,12 +7,190 @@ body {
  }
  
  #terminal-container {
@@ -936,6 +1622,67 @@ index 0f9244b..c8b266c 100644
    }
  }
 +
++.codex-workspace-tools {
++  display: flex;
++  flex: 0 0 auto;
++  gap: 6px;
++  padding: 5px 8px;
++  background: #181825;
++  border-bottom: 1px solid #45475a;
++}
++.codex-workspace-tools button,
++.codex-clipboard-dialog button {
++  min-height: 32px;
++  border: 1px solid #585b70;
++  border-radius: 6px;
++  background: #313244;
++  color: #cdd6f4;
++  padding: 3px 9px;
++  font: inherit;
++  touch-action: manipulation;
++}
++.codex-clipboard-shade {
++  position: absolute;
++  inset: 0;
++  z-index: 20;
++  background: rgba(0,0,0,.5);
++  display: flex;
++  justify-content: center;
++  align-items: flex-start;
++  padding: 10px;
++}
++.codex-clipboard-dialog {
++  box-sizing: border-box;
++  width: min(660px, 100%);
++  max-height: 90%;
++  overflow: auto;
++  display: grid;
++  gap: 8px;
++  background: #181825;
++  color: #cdd6f4;
++  border: 1px solid #585b70;
++  border-radius: 8px;
++  padding: 10px;
++}
++.codex-clipboard-dialog textarea {
++  box-sizing: border-box;
++  width: 100%;
++  min-height: 120px;
++  max-height: 35vh;
++  background: #11111b;
++  color: #cdd6f4;
++  border: 1px solid #585b70;
++  padding: 8px;
++  font: 16px monospace;
++  resize: vertical;
++  user-select: text;
++  -webkit-user-select: text;
++}
++.codex-clipboard-actions { display: flex; flex-wrap: wrap; gap: 6px; }
++.codex-workspace-list { display: grid; gap: 3px; max-height: 28vh; overflow: auto; }
++.codex-workspace-list button { text-align: left; overflow-wrap: anywhere; min-width: 0; }
++.codex-workspace-path { width: 100%; box-sizing: border-box; color: #cdd6f4; background: #11111b; border: 1px solid #585b70; }
++
 +.mobile-keys {
 +  display: none;
 +}
@@ -947,7 +1694,7 @@ index 0f9244b..c8b266c 100644
 +
 +  .terminal-viewport,
 +  .terminal-viewport .xterm {
-+    touch-action: none;
++    touch-action: pan-x pinch-zoom;
 +    overscroll-behavior: contain;
 +  }
 +

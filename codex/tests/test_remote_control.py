@@ -14,7 +14,7 @@ SIDECAR = ROOT / "rootfs/usr/local/bin/codex-remote-control"
 class RemoteControlTests(unittest.TestCase):
     def test_configuration_switch_and_all_translations(self):
         cfg = yaml.safe_load(CONFIG.read_text(encoding="utf-8"))
-        self.assertEqual(cfg["version"], "0.5.6-dev.1")
+        self.assertEqual(cfg["version"], "0.6.0-dev.3")
         self.assertIs(cfg["options"]["remote_control_enabled"], False)
         self.assertEqual(cfg["schema"]["remote_control_enabled"], "bool")
         for path in (ROOT / "translations").glob("*.yaml"):
@@ -24,7 +24,7 @@ class RemoteControlTests(unittest.TestCase):
     def test_disabled_mode_preserves_ttyd_exec(self):
         s = START.read_text(encoding="utf-8")
         self.assertIn(".remote_control_enabled // false", s)
-        self.assertIn('if [[ "$remote_control_enabled" != "true" ]]; then', s)
+        self.assertIn('if [[ "$remote_control_enabled" != "true" && -z "$workspace_pid" && -z "$stt_pid" ]]; then', s)
         self.assertIn('exec ttyd "${ttyd_args[@]}"', s)
         self.assertIn("/usr/local/bin/codex-remote-control &", s)
         self.assertIn("trap 'stop_children; exit 143' TERM INT HUP", s)

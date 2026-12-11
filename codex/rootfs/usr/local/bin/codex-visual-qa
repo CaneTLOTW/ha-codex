@@ -1,0 +1,175 @@
+#!/usr/bin/env python3
+"""Read-only screenshot client for an operator-configured internal Puppet App.
+
+No token, browser install, Supervisor API, redirects, proxy or privilege escalation.
+Capture success means image bytes only; the agent must inspect the real image.
+"""
+import argparse
+import hashlib
+import http.client
+import json
+import os
+from pathlib import Path
+import re
+import struct
+import tempfile
+from urllib.parse import urlencode
+
+CONFIG = Path("/data/codex-managed/visual-qa.json")
+PROFILES = {"desktop": (1920, 1080), "tablet": (768, 1024),
+            "mobile": (390, 844), "narrow": (320, 640)}
+DEFAULT_PROFILES = ("desktop", "tablet", "mobile")
+MAX_BYTES = 16 * 1024 * 1024
+MAX_VIEWS = 3  # bound a single batch to at most 12 screenshots
+HOST_RE = re.compile(r"(?:[a-z0-9]{1,32}-)?puppet")
+ROUTE_RE = re.compile(r"/[a-zA-Z0-9_-]{1,128}/[a-zA-Z0-9_-]{1,128}")
+SETUP = "Install/start Puppet from https://github.com/balloob/home-assistant-addons, configure its HA token, then set visual_qa_puppet_host to the internal App hostname (e.g. 0f1cc410-puppet). Do not expose port 10000 publicly."
+
+def settings(path=CONFIG):
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {"policy": "disabled", "host": "", "status": "not_configured"}
+    if not isinstance(value, dict):
+        return {"policy": "disabled", "host": "", "status": "invalid_policy"}
+    policy, host = value.get("policy"), value.get("host")
+    details = {key: value[key] for key in ("setup", "reviewer", "effort", "profile", "viewports", "escalate", "role", "discovery", "install_url") if key in value}
+    if policy not in ("auto", "manual", "disabled"):
+        return {"policy": "disabled", "host": "", "status": "invalid_policy"}
+    if policy == "disabled":
+        return {"policy": policy, "host": "", "status": "disabled"}
+    if value.get("host_invalid") is True or not isinstance(host, str) or not HOST_RE.fullmatch(host):
+        return {**details, "policy": policy, "host": "", "status": "invalid_host" if host or value.get("host_invalid") else "not_configured"}
+    return {**details, "policy": policy, "host": host, "status": "configured_not_probed"}
+
+def jpeg_size(data):
+    """Validate SOI/EOI and the dimensions from a JPEG start-of-frame segment."""
+    if len(data) < 12 or data[:2] != b"\xff\xd8" or data[-2:] != b"\xff\xd9":
+        raise ValueError("not a complete JPEG")
+    pos = 2
+    while pos < len(data) - 2:
+        if data[pos] != 255:
+            break
+        while pos < len(data) and data[pos] == 255:
+            pos += 1
+        if pos >= len(data):
+            break
+        marker = data[pos]
+        pos += 1
+        if marker in (0xDA, 0xD9):
+            break
+        if marker == 1 or 0xD0 <= marker <= 0xD7:
+            continue
+        if pos + 2 > len(data):
+            break
+        size = int.from_bytes(data[pos:pos+2], "big")
+        if size < 2 or pos + size > len(data):
+            break
+        if marker in (0xC0, 0xC1, 0xC2, 0xC3, 0xC5, 0xC6, 0xC7, 0xC9, 0xCA, 0xCB, 0xCD, 0xCE, 0xCF):
+            if size < 8:
+                break
+            height, width = struct.unpack(">HH", data[pos+3:pos+7])
+            return width, height
+        pos += size
+    raise ValueError("JPEG dimensions unavailable")
+
+def fetch_image(host, route, profile, wait_ms, connection_factory=http.client.HTTPConnection):
+    if not HOST_RE.fullmatch(host) or not ROUTE_RE.fullmatch(route):
+        raise ValueError("invalid configured host or dashboard/view path")
+    if profile not in PROFILES or not 0 <= wait_ms <= 10000:
+        raise ValueError("invalid viewport or wait")
+    width, height = PROFILES[profile]
+    query = urlencode({"viewport": f"{width}x{height}", "format": "jpeg", "wait": wait_ms})
+    conn = connection_factory(host, 10000, timeout=45)
+    try:
+        conn.request("GET", route + "?" + query, headers={"Accept": "image/jpeg", "Connection": "close"})
+        response = conn.getresponse()
+        # Explicit HTTPConnection: no automatic redirect or proxy behavior.
+        if response.status != 200:
+            raise ValueError(f"Puppet HTTP {response.status}")
+        if (response.getheader("Content-Type") or "").split(";")[0].strip().lower() != "image/jpeg":
+            raise ValueError("Puppet did not return JPEG")
+        length = response.getheader("Content-Length")
+        if length is not None and (not length.isdecimal() or int(length) > MAX_BYTES):
+            raise ValueError("invalid/oversized screenshot response")
+        data = response.read(MAX_BYTES + 1)
+        if len(data) > MAX_BYTES:
+            raise ValueError("screenshot response too large")
+        if jpeg_size(data) != (width, height):
+            raise ValueError("screenshot viewport dimensions differ from requested dimensions")
+        return data
+    finally:
+        conn.close()
+
+def capture_plan(routes, profiles, configured=None):
+    """Deduplicate before capture, reject over-budget requests, never truncate."""
+    unique_routes = list(dict.fromkeys(routes))
+    if not unique_routes or len(unique_routes) > MAX_VIEWS:
+        raise ValueError(f"select 1–{MAX_VIEWS} affected views per review batch; do not silently omit other views")
+    if any(not isinstance(route, str) or not ROUTE_RE.fullmatch(route) for route in unique_routes):
+        raise ValueError("use existing /dashboard/view paths verified via Home Assistant, not URLs")
+    if (not isinstance(configured, list) or not configured
+            or any(not isinstance(p, str) or p not in PROFILES for p in configured)):
+        configured = DEFAULT_PROFILES
+    unique_profiles = list(dict.fromkeys(profiles or configured))
+    if not unique_profiles or any(p not in PROFILES for p in unique_profiles):
+        raise ValueError("invalid viewport profile")
+    return [(route, profile) for route in unique_routes for profile in unique_profiles]
+
+
+def capture_batch(conf, plan, wait_ms, directory, fetcher=fetch_image):
+    """One bounded batch, one immutable artifact per route and profile."""
+    results = []
+    for index, (route, profile) in enumerate(plan, 1):
+        try:
+            data = fetcher(conf["host"], route, profile, wait_ms)
+            path = directory / (f"{index:02d}-{profile}.jpg")
+            with path.open("xb") as handle:
+                handle.write(data)
+            results.append({"route": route, "profile": profile, "status": "CAPTURED_NOT_INSPECTED",
+                            "path": str(path), "sha256": hashlib.sha256(data).hexdigest(),
+                            "viewport": PROFILES[profile], "bytes": len(data)})
+        except (OSError, http.client.HTTPException, ValueError) as error:
+            results.append({"route": route, "profile": profile, "status": "BLOCKED",
+                            "reason": type(error).__name__})
+    return results
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("status", help="show configuration without contacting Puppet")
+    capture = sub.add_parser("capture", help="capture known HA dashboard/view, then inspect each image")
+    capture.add_argument("route", nargs="+", help="one to three verified dashboard/view paths")
+    capture.add_argument("--profile", choices=PROFILES, action="append")
+    capture.add_argument("--wait", type=int, default=2000, choices=range(0, 10001), metavar="0..10000")
+    args = parser.parse_args()
+    conf = settings()
+    if args.command == "status":
+        print(json.dumps({**conf, "profiles": PROFILES, "setup": SETUP, "max_views_per_batch": MAX_VIEWS, "capture_is_not_visual_pass": True}))
+        return 0
+    if conf["status"] != "configured_not_probed":
+        print(json.dumps({"status": "BLOCKED", "reason": conf["status"], "setup": SETUP}))
+        return 2
+    try:
+        plan = capture_plan(args.route, args.profile, conf.get("viewports"))
+    except ValueError as error:
+        parser.error(str(error))
+    os.umask(0o077)
+    directory = Path(tempfile.mkdtemp(prefix="codex-visual-qa-"))
+    results = capture_batch(conf, plan, args.wait, directory)
+    complete = all(row["status"] == "CAPTURED_NOT_INSPECTED" for row in results)
+    print(json.dumps({"status": "CAPTURED_NOT_INSPECTED" if complete else "PARTIAL_OR_BLOCKED",
+                      "routes": list(dict.fromkeys(route for route, _ in plan)),
+                      "directory": str(directory), "images": results,
+                      "reviewer": {"role": conf.get("role", "ha_visual_qa"),
+                                   "model": conf.get("reviewer", "gpt-6-luna"),
+                                   "effort": conf.get("effort", "low"),
+                                   "escalate": conf.get("escalate") is True},
+                      "budget": {"views": len(set(route for route, _ in plan)),
+                                 "captures": len(plan), "max_views_per_batch": MAX_VIEWS},
+                      "next": "Give one reviewer only the successful image paths, route/profile and acceptance criteria. Inspect every image; report actual findings and usage if available. No full-history fork or duplicate parent review. Delete this private output after review unless retention approved."}))
+    return 0 if complete else 2
+
+if __name__ == "__main__":
+    raise SystemExit(main())

@@ -1,6 +1,6 @@
 name: Codex Deployment
 description: Experimental Codex App for Home Assistant development channel
-version: "0.5.6-dev.1"
+version: "0.6.0-dev.3"
 slug: codex
 url: https://github.com/CaneTLOTW/ha-codex
 image: ghcr.io/canetlotw/ha-codex
@@ -38,6 +38,16 @@ map:
     path: /app_configs
 options:
   enable_mcp: true
+  workspace_explorer_enabled: false
+  voice_stt_provider: ""
+  visual_qa_policy: manual
+  visual_qa_setup: manual
+  visual_qa_puppet_host: ""
+  visual_qa_reviewer: gpt-6-luna
+  visual_qa_effort: low
+  visual_qa_profile: standard
+  visual_qa_escalate: false
+  terminal_statusline: native
   terminal_font_size: 14
   terminal_theme: dark
   working_directory: /homeassistant
@@ -55,6 +65,16 @@ options:
   environment_variables: []
 schema:
   enable_mcp: bool
+  workspace_explorer_enabled: bool
+  voice_stt_provider: str?
+  visual_qa_policy: list(auto|manual|disabled)
+  visual_qa_setup: list(manual|detect|assisted)
+  visual_qa_puppet_host: str?
+  visual_qa_reviewer: list(gpt-6-luna|gpt-5.6-luna|gpt-6.2-sol|inherit)
+  visual_qa_effort: list(low|medium|high)
+  visual_qa_profile: list(economy|standard|intensive)
+  visual_qa_escalate: bool
+  terminal_statusline: list(compact|extended|native)
   terminal_font_size: int(10,24)
   terminal_theme: list(dark|light)
   working_directory: str

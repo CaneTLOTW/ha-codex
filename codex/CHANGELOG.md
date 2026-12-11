@@ -2,6 +2,42 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0-dev.3] - 2026-12-11
+
+- Optional browser file explorer over existing authenticated Ingress terminal connection, unprivileged private Unix socket, source previews, recent files and read-only bounded per-file Git HEAD diff.
+- Optional HA STT provider with root-private scoped broker, explicit local microphone recording and separate transcription confirmation, bounded PCM, asynchronous one-job polling, editable transcript; no audio persistence or token export.
+- Both optional features are disabled by default; existing terminal, Remote Control, clipboard, browser speech and lower key grid retained.
+- Real device, provider, model and deployment acceptance remains open. Guided Puppet setup only; no automatic installation or unapproved starts.
+
+## [0.6.0-dev.2] - 2026-12-11
+
+- Merge Stable 0.5.8 / CLI 0.177.1 into the existing Developer feature candidate without changing main or publishing a new image.
+- Visual QA defaults to manual; optional read-only Supervisor discovery or assisted My HA installation link. No unattended Puppet installation/start, token creation or port mutation.
+- Dedicated managed ha_visual_qa role, default gpt-6-luna/low, selectable model/effort and viewport profile, escalation disabled by default; preserve independent user roles and the main model.
+- Bound one capture batch to three unique dashboard views (up to 12 images), report blocked captures, explicit reviewer settings and no silent truncation. Actual vision/usage and autonomous agent behavior require runtime acceptance.
+- Browser speech recognition and keyboard dictation fallback, editable transcript, explicit Start/Stop, bounded recording and safe insert without Enter; optional HA-STT and read-only file explorer UI remain open.
+- Add unprivileged read-only workspace inspection helper for permitted source roots, bounded listing/recent/text preview; no browser explorer transport yet.
+- Fix TypeScript optional timer narrowing after real build diagnosis (TS2769).
+
+## [0.6.0-dev.1] - 2026-12-05
+
+### Development candidate — terminal UX and visual QA
+- Continuous mobile touch scroll with normal/alternate buffer and mouse-reporting arbitration; native Sel remains explicit, existing lower key layout and desktop mouse/trackpad logic retained.
+- Top Copy, Paste and Upload actions; editable text, screen/history/selection copy, native clipboard fallback, existing private PNG/file Ingress transfer. Explicit bracketed paste without Enter, reject control bytes and unsafe multiline paste. Preserve explicit disabled upload/image settings.
+- Native Codex footer preset (model/effort, context, 5h/week quota, cumulative input/output tokens), only where no user footer/provider is set. Use native /agents and /subagents; no CLI fork.
+- Optional internal Puppet Visual QA helper and generated automatic/manual acceptance instructions. Private temporary viewport captures, no token in Codex, no new browser or automatic installation. Actual image inspection remains required.
+- Remaining voice STT, safe workspace explorer, platform acceptance and bottom key-layout mockups are tracked separately in the same 0.6.0 development package; not a publish-ready release.
+
+## [0.5.8] - 2026-12-11
+
+### Changed
+- Update bundled OpenAI Codex CLI to 0.177.1.
+
+## [0.5.7] - 2026-12-09
+
+### Changed
+- Update bundled OpenAI Codex CLI to 0.175.0.
+
 ## [0.5.6-dev.1] - 2026-12-05
 
 ### Channel reconciliation

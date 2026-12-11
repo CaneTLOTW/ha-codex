@@ -3,7 +3,7 @@ FROM ghcr.io/home-assistant/base-python:3.13-alpine3.24
 
 ARG BUILD_VERSION
 ARG BUILD_ARCH
-ARG CODEX_VERSION=0.174.0
+ARG CODEX_VERSION=0.177.1
 ARG TTYD_VERSION=1.7.7
 
 LABEL maintainer="CaneTLOTW"
@@ -69,6 +69,7 @@ COPY ttyd-mobile-keys/ttyd-1.7.7-mobile-keys.patch /tmp/ttyd-mobile-keys.patch
 COPY ttyd-mobile-keys/codex-image-paste.h /tmp/codex-image-paste.h
 COPY ttyd-mobile-keys/apply-image-paste.py /tmp/apply-image-paste.py
 COPY ttyd-mobile-keys/codex-file-upload.h /tmp/codex-file-upload.h
+COPY ttyd-mobile-keys/codex-workspace.h /tmp/codex-workspace.h
 COPY ttyd-mobile-keys/apply-file-upload.py /tmp/apply-file-upload.py
 RUN apk add --no-cache --virtual .ttyd-build-deps \
         build-base \
@@ -88,6 +89,7 @@ RUN apk add --no-cache --virtual .ttyd-build-deps \
     && install -m 0644 /tmp/codex-image-paste.h /tmp/ttyd-build/src/codex-image-paste.h \
     && python3 /tmp/apply-image-paste.py /tmp/ttyd-build \
     && install -m 0644 /tmp/codex-file-upload.h /tmp/ttyd-build/src/codex-file-upload.h \
+    && install -m 0644 /tmp/codex-workspace.h /tmp/ttyd-build/src/codex-workspace.h \
     && python3 /tmp/apply-file-upload.py /tmp/ttyd-build \
     && cd /tmp/ttyd-build/html \
     && npm install --global corepack@0.31.0 \
@@ -100,7 +102,7 @@ RUN apk add --no-cache --virtual .ttyd-build-deps \
     && cmake -S . -B build -DCMAKE_BUILD_TYPE=Release \
     && cmake --build build --parallel 2 \
     && install -m 0755 build/ttyd /usr/bin/ttyd \
-    && rm -rf /tmp/ttyd-build /tmp/ttyd-mobile-keys.patch /tmp/codex-image-paste.h /tmp/apply-image-paste.py /tmp/codex-file-upload.h /tmp/apply-file-upload.py \
+    && rm -rf /tmp/ttyd-build /tmp/ttyd-mobile-keys.patch /tmp/codex-image-paste.h /tmp/apply-image-paste.py /tmp/codex-file-upload.h /tmp/apply-file-upload.py /tmp/codex-workspace.h \
     && apk del .ttyd-build-deps
 
 RUN NPM_CONFIG_CACHE=/tmp/npm-cache npm install -g @openai/codex@${CODEX_VERSION} \
@@ -164,6 +166,11 @@ RUN chmod +x \
     /usr/local/bin/codex-shell \
     /usr/local/bin/codex-tui \
     /usr/local/bin/codex-upload \
+    /usr/local/bin/codex-visual-qa \
+    /usr/local/bin/codex-visual-config \
+    /usr/local/bin/codex-workspace-inspect \
+    /usr/local/bin/codex-workspace-server \
+    /usr/local/bin/codex-stt-server \
     /usr/local/bin/codex-session \
     /usr/local/bin/codex-remote-control \
     /usr/local/bin/codex-start \

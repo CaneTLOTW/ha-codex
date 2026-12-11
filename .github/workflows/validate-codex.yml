@@ -107,7 +107,8 @@ jobs:
         run: git diff --check origin/main...HEAD
 
   build-amd64:
-    runs-on: ubuntu-latest
+    # Playwright 1.52.0 supports Ubuntu 24.04, not the current ubuntu-latest (26.04).
+    runs-on: ubuntu-24.04
     needs: validate
     steps:
       - uses: actions/checkout@v6
@@ -119,3 +120,49 @@ jobs:
             --build-arg BUILD_VERSION="$(sed -nE 's/^version:[[:space:]]*"?([^"]+)"?[[:space:]]*$/\1/p' codex/config.yaml)" \
             -t ha-codex-validation \
             codex
+
+      - name: Install browser QA engines
+        run: |
+          mkdir -p /tmp/codex-browser-qa
+          npm install --prefix /tmp/codex-browser-qa --no-save --no-package-lock playwright@1.52.0
+          /tmp/codex-browser-qa/node_modules/.bin/playwright install --with-deps chromium firefox webkit
+
+      - name: Browser smoke tests against isolated ttyd image
+        timeout-minutes: 8
+        run: |
+          docker run -d --name codex-browser-qa \
+            -p 127.0.0.1:17681:7681 \
+            -v "$GITHUB_WORKSPACE/codex/tests/browser/fixture.sh:/fixture.sh:ro" \
+            --entrypoint /bin/bash ha-codex-validation /fixture.sh
+          trap 'docker logs --tail 60 codex-browser-qa || true; docker rm -f codex-browser-qa || true' EXIT
+          for i in $(seq 1 40); do
+            if curl -fsS http://127.0.0.1:17681/ >/dev/null; then break; fi
+            sleep 1
+          done
+          curl -fsS http://127.0.0.1:17681/ >/dev/null
+          cp codex/tests/browser/terminal-smoke.mjs /tmp/codex-browser-qa/
+          node /tmp/codex-browser-qa/terminal-smoke.mjs
+
+  build-aarch64:
+    # Same native arm64 runner already used by the Deployment publish workflow.
+    runs-on: ubuntu-24.04-arm
+    needs: validate
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Build aarch64 App image
+        run: |
+          docker build \
+            --build-arg BUILD_ARCH=aarch64 \
+            --build-arg BUILD_VERSION="$(sed -nE 's/^version:[[:space:]]*"?([^"]+)"?[[:space:]]*$/\1/p' codex/config.yaml)" \
+            -t ha-codex-validation-arm64 \
+            codex
+
+      - name: Verify native runtime and broker executables
+        run: |
+          docker run --rm --entrypoint /bin/bash ha-codex-validation-arm64 -ec '
+            test "$(uname -m)" = aarch64
+            codex --version
+            ttyd --version
+            python3 -m py_compile /usr/local/bin/codex-workspace-inspect /usr/local/bin/codex-workspace-server /usr/local/bin/codex-stt-server /usr/local/bin/codex-visual-config /usr/local/bin/codex-visual-qa
+          '
