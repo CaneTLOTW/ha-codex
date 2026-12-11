@@ -11,6 +11,16 @@ All notable changes to this project will be documented in this file.
 - Optional internal Puppet Visual QA helper and generated automatic/manual acceptance instructions. Private temporary viewport captures, no token in Codex, no new browser or automatic installation. Actual image inspection remains required.
 - Remaining voice STT, safe workspace explorer, platform acceptance and bottom key-layout mockups are tracked separately in the same 0.6.0 development package; not a publish-ready release.
 
+## [0.5.8] - 2026-12-11
+
+### Changed
+- Update bundled OpenAI Codex CLI to 0.177.1.
+
+## [0.5.7] - 2026-12-09
+
+### Changed
+- Update bundled OpenAI Codex CLI to 0.175.0.
+
 ## [0.5.6-dev.1] - 2026-12-05
 
 ### Channel reconciliation
