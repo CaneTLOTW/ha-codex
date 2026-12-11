@@ -274,7 +274,16 @@ def apply(root: Path) -> None:
       }
       if (pss->image_reply_pending) {
 ''')
-    replace_once(protocol, "      /* Never buffer an unbounded screenshot or arbitrary binary data. */\n", r'''      if ((pss->buffer && pss->buffer[0] == CODEX_WORKSPACE_REQUEST &&
+    replace_once(protocol, "      /* Never buffer an unbounded screenshot or arbitrary binary data. */\n", r'''      if ((pss->buffer && pss->buffer[0] == CODEX_STT_REQUEST &&
+           (len > CODEX_STT_REQ_MAX + 1 ||
+            pss->len > CODEX_STT_REQ_MAX + 1 - len)) ||
+          (!pss->buffer && len > 0 &&
+           ((char *)in)[0] == CODEX_STT_REQUEST &&
+           len > CODEX_STT_REQ_MAX + 1)) {
+        lws_close_reason(wsi, LWS_CLOSE_STATUS_POLICY_VIOLATION, NULL, 0);
+        return -1;
+      }
+      if ((pss->buffer && pss->buffer[0] == CODEX_WORKSPACE_REQUEST &&
            (len > CODEX_WORKSPACE_REQ_MAX + 1 ||
             pss->len > CODEX_WORKSPACE_REQ_MAX + 1 - len)) ||
           (!pss->buffer && len > 0 &&
@@ -285,17 +294,21 @@ def apply(root: Path) -> None:
       }
       /* Never buffer an unbounded screenshot or arbitrary binary data. */
 ''')
-    replace_once(protocol, "        case CODEX_FILE_WS_REQUEST: {\n", r'''        case CODEX_WORKSPACE_REQUEST: {
+    replace_once(protocol, "        case CODEX_FILE_WS_REQUEST: {\n", r'''        case CODEX_STT_REQUEST:
+        case CODEX_WORKSPACE_REQUEST: {
           if (!server->writable || pss->process == NULL || pss->workspace_reply != NULL)
             return -1;
           unsigned char *reply = xmalloc(LWS_PRE + 2 + CODEX_WORKSPACE_RES_MAX);
-          size_t count = codex_workspace_query((const unsigned char *)pss->buffer + 1,
-                                              pss->len - 1, reply + LWS_PRE + 1,
-                                              CODEX_WORKSPACE_RES_MAX + 1);
+          bool speech = command == CODEX_STT_REQUEST;
+          size_t count = speech
+              ? codex_stt_query((const unsigned char *)pss->buffer + 1, pss->len - 1,
+                                reply + LWS_PRE + 1, CODEX_WORKSPACE_RES_MAX + 1)
+              : codex_workspace_query((const unsigned char *)pss->buffer + 1, pss->len - 1,
+                                      reply + LWS_PRE + 1, CODEX_WORKSPACE_RES_MAX + 1);
           if (count) {
-            reply[LWS_PRE] = CODEX_WORKSPACE_REPLY;
+            reply[LWS_PRE] = speech ? CODEX_STT_REPLY : CODEX_WORKSPACE_REPLY;
           } else {
-            reply[LWS_PRE] = CODEX_WORKSPACE_ERROR;
+            reply[LWS_PRE] = speech ? CODEX_STT_ERROR : CODEX_WORKSPACE_ERROR;
             memcpy(reply + LWS_PRE + 1, "UNAVAILABLE", 11);
             count = 11;
           }
@@ -311,24 +324,62 @@ def apply(root: Path) -> None:
                  "      free(pss->workspace_reply);\n"
                  "      pss->workspace_reply = NULL;\n")
     replace_once(xterm, "    FILE_UPLOAD_ERROR = '7',\n",
-                 "    FILE_UPLOAD_ERROR = '7',\n    WORKSPACE_RESULT = '8',\n    WORKSPACE_ERROR = '9',\n")
+                 "    FILE_UPLOAD_ERROR = '7',\n    WORKSPACE_RESULT = '8',\n    WORKSPACE_ERROR = '9',\n    STT_RESULT = 'A',\n    STT_ERROR = 'B',\n")
     replace_once(xterm, "    FILE_UPLOAD_REQUEST = '6',\n",
-                 "    FILE_UPLOAD_REQUEST = '6',\n    WORKSPACE_REQUEST = '8',\n")
+                 "    FILE_UPLOAD_REQUEST = '6',\n    WORKSPACE_REQUEST = '8',\n    STT_REQUEST = 'A',\n")
     replace_once(xterm, "    enableCodexFileUpload: boolean;\n",
-                 "    enableCodexFileUpload: boolean;\n    enableCodexWorkspace: boolean;\n")
+                 "    enableCodexFileUpload: boolean;\n    enableCodexWorkspace: boolean;\n    enableCodexHAStt: boolean;\n")
     replace_once(xterm, "    private fileUploadEnabled = false;\n",
                  "    private fileUploadEnabled = false;\n"
                  "    private workspaceEnabled = false;\n"
+                 "    private haSttEnabled = false;\n"
+                 "    private sttPending?: { id: string; resolve: (value: string) => void; reject: (error: Error) => void };\n"
                  "    private workspacePending?: { id: string; resolve: (value: string) => void; reject: (error: Error) => void };\n")
     replace_once(xterm,
                  "        private onFileUploadAvailability: (enabled: boolean) => void = () => {}\n",
                  "        private onFileUploadAvailability: (enabled: boolean) => void = () => {},\n"
-                 "        private onWorkspaceAvailability: (enabled: boolean) => void = () => {}\n")
-    workspace_method = r'''    public async workspaceRequest(root: 'components' | 'www', op: 'list' | 'preview' | 'recent' | 'diff', path: string): Promise<string> {
+                 "        private onWorkspaceAvailability: (enabled: boolean) => void = () => {},\n        private onHASttAvailability: (enabled: boolean) => void = () => {}\n")
+    workspace_method = r'''    public async sttRequest(op: 's' | 'p' | 'c', id: string, language = '', audio?: Uint8Array): Promise<string> {
+        if (!this.haSttEnabled) throw new Error('HA speech provider disabled');
+        const socket = this.socket;
+        if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('Terminal disconnected');
+        if (this.workspacePending || this.sttPending) throw new Error('Another tool request is active');
+        if (!/^[0-9a-f]{32}$/.test(id)) throw new Error('Invalid speech job');
+        const lang = this.textEncoder.encode(language);
+        if (op === 's' && (!audio || audio.length < 2 || audio.length > 1920000 || audio.length % 2 !== 0 || !lang.length || lang.length > 64)) throw new Error('Invalid speech recording');
+        const frame = new Uint8Array(op === 's' && audio ? 35 + lang.length + audio.length : 34);
+        frame[0] = Command.STT_REQUEST.charCodeAt(0);
+        frame[1] = op.charCodeAt(0);
+        frame.set(this.textEncoder.encode(id), 2);
+        if (op === 's' && audio) {
+            frame[34] = lang.length;
+            frame.set(lang, 35);
+            frame.set(audio, 35 + lang.length);
+        }
+        return new Promise<string>((resolve, reject) => {
+            const timeout = window.setTimeout(() => {
+                if (this.sttPending?.id === id) this.sttPending = undefined;
+                reject(new Error('Speech request timed out'));
+            }, 5000);
+            this.sttPending = {
+                id,
+                resolve: value => { window.clearTimeout(timeout); resolve(value); },
+                reject: error => { window.clearTimeout(timeout); reject(error); }
+            };
+            try { socket.send(frame); }
+            catch (_error) {
+                this.sttPending = undefined;
+                window.clearTimeout(timeout);
+                reject(new Error('Speech request failed'));
+            }
+        });
+    }
+
+    public async workspaceRequest(root: 'components' | 'www', op: 'list' | 'preview' | 'recent' | 'diff', path: string): Promise<string> {
         if (!this.workspaceEnabled) throw new Error('Workspace explorer disabled');
         const socket = this.socket;
         if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('Terminal disconnected');
-        if (this.workspacePending) throw new Error('Workspace request already active');
+        if (this.workspacePending || this.sttPending) throw new Error('Another tool request is active');
         const random = new Uint8Array(16);
         crypto.getRandomValues(random);
         const id = Array.from(random, b => b.toString(16).padStart(2, '0')).join('');
@@ -360,10 +411,33 @@ def apply(root: Path) -> None:
     replace_once(xterm, "    @bind\n    public sendData(data: string | Uint8Array) {\n",
                  workspace_method + "    @bind\n    public sendData(data: string | Uint8Array) {\n")
     replace_once(xterm, "        this.fileUploadPending?.reject(new Error('Terminal getrennt'));\n",
+                 "        this.sttPending?.reject(new Error('Terminal disconnected'));\n"
+                 "        this.sttPending = undefined;\n"
                  "        this.workspacePending?.reject(new Error('Terminal disconnected'));\n"
                  "        this.workspacePending = undefined;\n"
                  "        this.fileUploadPending?.reject(new Error('Terminal getrennt'));\n")
-    replace_once(xterm, "            case Command.FILE_UPLOAD_RESULT: {\n", r'''            case Command.WORKSPACE_RESULT: {
+    replace_once(xterm, "            case Command.FILE_UPLOAD_RESULT: {\n", r'''            case Command.STT_RESULT: {
+                const pending = this.sttPending;
+                if (!pending) break;
+                try {
+                    const value = textDecoder.decode(data);
+                    const decoded = JSON.parse(value);
+                    if (decoded.id !== pending.id) break;
+                    this.sttPending = undefined;
+                    pending.resolve(value);
+                } catch (_error) {
+                    this.sttPending = undefined;
+                    pending.reject(new Error('Invalid speech response'));
+                }
+                break;
+            }
+            case Command.STT_ERROR: {
+                const pending = this.sttPending;
+                this.sttPending = undefined;
+                pending?.reject(new Error('Speech provider unavailable'));
+                break;
+            }
+            case Command.WORKSPACE_RESULT: {
                 const pending = this.workspacePending;
                 if (!pending) break;
                 try {
@@ -389,7 +463,9 @@ def apply(root: Path) -> None:
     replace_once(xterm, "        this.onFileUploadAvailability(this.fileUploadEnabled);\n",
                  "        this.onFileUploadAvailability(this.fileUploadEnabled);\n"
                  "        this.workspaceEnabled = prefs.enableCodexWorkspace === true;\n"
-                 "        this.onWorkspaceAvailability(this.workspaceEnabled);\n")
+                 "        this.onWorkspaceAvailability(this.workspaceEnabled);\n"
+                 "        this.haSttEnabled = prefs.enableCodexHAStt === true;\n"
+                 "        this.onHASttAvailability(this.haSttEnabled);\n")
 
     # The existing terminal component already owns mobile keys and native
     # selection; layer upload actions around it instead of replacing it.
@@ -420,7 +496,7 @@ def apply(root: Path) -> None:
     replace_once(
         terminal,
         "this.xterm = new Xterm(props, this.showModal, this.transformInput);",
-        "this.xterm = new Xterm(props, this.showModal, this.transformInput, this.setUploadEnabled, this.setWorkspaceEnabled);",
+        "this.xterm = new Xterm(props, this.showModal, this.transformInput, this.setUploadEnabled, this.setWorkspaceEnabled, this.setHASttEnabled);",
     )
     replace_once(
         terminal,
