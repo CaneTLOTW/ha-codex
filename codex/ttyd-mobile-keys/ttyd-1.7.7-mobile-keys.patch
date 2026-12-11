@@ -313,7 +313,7 @@ index b42bf15..4647c7f 100644
 +        const session = this.voiceSession;
 +        this.voiceSession = undefined;
 +        if (session) {
-+            clearTimeout(session.timeout);
++            if (session.timeout !== undefined) clearTimeout(session.timeout);
 +            session.engine.onresult = null;
 +            session.engine.onerror = null;
 +            session.engine.onend = null;
@@ -375,7 +375,7 @@ index b42bf15..4647c7f 100644
 +    private stopVoice() {
 +        const session = this.voiceSession;
 +        if (!session) return;
-+        clearTimeout(session.timeout);
++        if (session.timeout !== undefined) clearTimeout(session.timeout);
 +        session.timeout = setTimeout(() => this.finishVoice(session, 'Recording stopped. Review the text.'), 5000);
 +        try { session.engine.stop(); } catch (_error) {
 +            this.finishVoice(session, 'Recording stopped. Review the text.');

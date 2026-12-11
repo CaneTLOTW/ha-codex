@@ -2,6 +2,15 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0-dev.2] - 2026-12-11
+
+- Merge Stable 0.5.8 / CLI 0.177.1 into the existing Developer feature candidate without changing main or publishing a new image.
+- Visual QA defaults to manual; optional read-only Supervisor discovery or assisted My HA installation link. No unattended Puppet installation/start, token creation or port mutation.
+- Dedicated managed ha_visual_qa role, default gpt-6-luna/low, selectable model/effort and viewport profile, escalation disabled by default; preserve independent user roles and the main model.
+- Bound one capture batch to three unique dashboard views (up to 12 images), report blocked captures, explicit reviewer settings and no silent truncation. Actual vision/usage and autonomous agent behavior require runtime acceptance.
+- Browser speech recognition and keyboard dictation fallback, editable transcript, explicit Start/Stop, bounded recording and safe insert without Enter; optional HA-STT and read-only file explorer UI remain open.
+- Fix TypeScript optional timer narrowing after real build diagnosis (TS2769).
+
 ## [0.6.0-dev.1] - 2026-12-05
 
 ### Development candidate — terminal UX and visual QA
