@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0-dev.3] - 2026-12-11
+
+- Optional browser file explorer over existing authenticated Ingress terminal connection, unprivileged private Unix socket, source previews, recent files and read-only bounded per-file Git HEAD diff.
+- Optional HA STT provider with root-private scoped broker, explicit local microphone recording and separate transcription confirmation, bounded PCM, asynchronous one-job polling, editable transcript; no audio persistence or token export.
+- Both optional features are disabled by default; existing terminal, Remote Control, clipboard, browser speech and lower key grid retained.
+- Real device, provider, model and deployment acceptance remains open. Guided Puppet setup only; no automatic installation or unapproved starts.
+
 ## [0.6.0-dev.2] - 2026-12-11
 
 - Merge Stable 0.5.8 / CLI 0.177.1 into the existing Developer feature candidate without changing main or publishing a new image.
