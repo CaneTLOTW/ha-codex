@@ -1,6 +1,6 @@
 name: Codex
 description: "OpenAI Codex in Home Assistant: Ctrl+V screenshot paste, direct file uploads, iPhone paperclip picker, optional MCP"
-version: "0.5.8"
+version: "0.5.9"
 slug: codex
 url: https://github.com/CaneTLOTW/ha-codex
 image: ghcr.io/canetlotw/ha-codex
@@ -63,7 +63,7 @@ schema:
   clipboard_image_paste: bool
   direct_file_upload: bool
   app_configs_visibility: list(hidden_from_guidance|show_read_only)
-  default_model: list(gpt-6.2-sol|gpt-6.2-astra|gpt-6-astra|gpt-6.1-sol|gpt-6.1-terra|gpt-6-sol|gpt-6-luna|gpt-5.6-sol|gpt-5.6-terra|gpt-5.6-luna|gpt-5.5)
+  default_model: list(gpt-6.3-astra|gpt-6.2-sol|gpt-6.2-astra|gpt-6-astra|gpt-6.1-sol|gpt-6.1-terra|gpt-6-sol|gpt-6-luna|gpt-5.6-sol|gpt-5.6-terra|gpt-5.6-luna|gpt-5.5)
   codex_permissions: list(workspace|full_access)
   codex_approval_policy: list(on-request|never|untrusted)
   addons_access: list(read_only|read_write)
