@@ -2,11 +2,10 @@
   "clones": {
     "error": "HTTPError"
   },
-  "collected_at": "2026-12-12T22:44:45.372171+00:00",
+  "collected_at": "2026-12-13T22:18:33.801257+00:00",
   "packages": {
     "aarch64-ha-codex": {
       "daily": {
-        "2026-11-13": 15,
         "2026-11-14": 0,
         "2026-11-15": 0,
         "2026-11-16": 0,
@@ -35,10 +34,11 @@
         "2026-12-09": 15,
         "2026-12-10": 0,
         "2026-12-11": 15,
-        "2026-12-12": 15
+        "2026-12-12": 15,
+        "2026-12-13": 30
       },
       "errors": [],
-      "total": 1644,
+      "total": 1674,
       "versions": {
         "sha256:00fdd8d04d876a4dcefc73d9ba5106e2303c7c59dff9de8d6d0e93416603f112": {
           "downloads": 5,
@@ -70,16 +70,10 @@
             "0.5.3"
           ]
         },
-        "sha256:1bb22b9fdbc68c290e300b4ba670579398d85ddbe81bf8065ce90747eab0564c": {
-          "downloads": 5,
+        "sha256:1a1396290d7c8d895aea753378b3d852006309b7b380b7daa8722e59eb5e7226": {
+          "downloads": 2,
           "tags": [
-            "0.4.17"
-          ]
-        },
-        "sha256:1c83c1697e09f5504ff223c60bb8a2622d3fa3cab1f3b89fe57b9f727ef2e101": {
-          "downloads": 6,
-          "tags": [
-            "0.4.16"
+            "0.6.0-dev.4"
           ]
         },
         "sha256:2149a9871ab807d0dae658832bdf4f75132f26e8978f1d9bcafd969223c66590": {
@@ -232,6 +226,12 @@
             "0.4.26"
           ]
         },
+        "sha256:85dda563d77e2682861286dbcefbf5e1e8cb0d38fec6af2147316b16ec915d6e": {
+          "downloads": 5,
+          "tags": [
+            "0.5.10"
+          ]
+        },
         "sha256:8f0cab47ff86c5436b1fd8df3fa5f305c275e8ba7441fe13ccf688036cc64ec8": {
           "downloads": 5,
           "tags": [
@@ -281,7 +281,7 @@
           ]
         },
         "sha256:e007ce489b2dd57be5ab9b3d8395779b6c08bac374973af8d066d9446331f41d": {
-          "downloads": 2,
+          "downloads": 5,
           "tags": [
             "0.5.9"
           ]
@@ -344,7 +344,6 @@
     },
     "amd64-ha-codex": {
       "daily": {
-        "2026-11-13": 15,
         "2026-11-14": 0,
         "2026-11-15": 0,
         "2026-11-16": 0,
@@ -373,21 +372,16 @@
         "2026-12-09": 15,
         "2026-12-10": 0,
         "2026-12-11": 15,
-        "2026-12-12": 15
+        "2026-12-12": 15,
+        "2026-12-13": 30
       },
       "errors": [],
-      "total": 2589,
+      "total": 2619,
       "versions": {
         "sha256:0adcbaa1b665fc2b4631952456b1928d3676ff216764b95954b11168ddeef57e": {
           "downloads": 4,
           "tags": [
             "0.5.0-dev.11"
-          ]
-        },
-        "sha256:0de90c5f3dd7f1b5aad0229f2acdd33ac99afffadb7c72c524dc6015e424d79d": {
-          "downloads": 10,
-          "tags": [
-            "0.4.16"
           ]
         },
         "sha256:0e41dee7dcc50f5334b005a8530f6eb1c550a88791ed6040a1e3f385dfc4b15c": {
@@ -418,6 +412,12 @@
           "downloads": 2,
           "tags": [
             "0.5.4-dev.1"
+          ]
+        },
+        "sha256:2c8202ca3ec0cdeb3d6aec8289d4be2f619dd6148a27494685f2c988f26c990c": {
+          "downloads": 5,
+          "tags": [
+            "0.5.10"
           ]
         },
         "sha256:30678e83cf1bf842c189383a25e75b49fbe3aed85d00fef167ab7efe5bf525c7": {
@@ -480,12 +480,6 @@
             "0.4.25"
           ]
         },
-        "sha256:6710ce59a13dc5229c2cfa0d6e856687e78e64e9e498ac286accf06450851dd0": {
-          "downloads": 9,
-          "tags": [
-            "0.4.17"
-          ]
-        },
         "sha256:7311f73826317d8d1c31a7b653910fbb8d3b44c03ac18be1f5543abbeb528fea": {
           "downloads": 9,
           "tags": [
@@ -511,7 +505,7 @@
           ]
         },
         "sha256:7e02c010a85f7855fb7a930ab821f7072f80e4ff5212da396ac2ce427ac27783": {
-          "downloads": 2,
+          "downloads": 5,
           "tags": [
             "0.5.9"
           ]
@@ -592,6 +586,12 @@
           "downloads": 3,
           "tags": [
             "0.5.0-dev.2"
+          ]
+        },
+        "sha256:cdf9e0b46f19f0cea239abceb5eb259871c804b0a6687d9ad94c115d9b1d4e8d": {
+          "downloads": 2,
+          "tags": [
+            "0.6.0-dev.4"
           ]
         },
         "sha256:d0612ad0972936adf2d91309a3450f8861666819fad4f920dfb8b097eddd48a1": {
@@ -682,7 +682,6 @@
     },
     "ha-codex": {
       "daily": {
-        "2026-11-13": 77,
         "2026-11-14": 53,
         "2026-11-15": 23,
         "2026-11-16": 0,
@@ -711,13 +710,14 @@
         "2026-12-09": 19,
         "2026-12-10": 21,
         "2026-12-11": 58,
-        "2026-12-12": 69
+        "2026-12-12": 73,
+        "2026-12-13": 59
       },
       "errors": [],
-      "total": 3452,
+      "total": 3515,
       "versions": {
         "sha256:0105c3e96bf0678093d1e833ad54b69b1b30cacea406fbbbb83ec6e657d658ac": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.6-dev.1"
           ]
@@ -818,12 +818,6 @@
             "0.5.8"
           ]
         },
-        "sha256:42c369a6f0e8c19450adc656e59cdfbe07e9e0cea9059d45a1f1a6da51c6a19d": {
-          "downloads": 26,
-          "tags": [
-            "0.4.16"
-          ]
-        },
         "sha256:4e94acd39ac8821c2651992c712752b54d16a1777c13416939bb31887f7e9589": {
           "downloads": 44,
           "tags": [
@@ -908,12 +902,6 @@
             "0.4.10-dev.2"
           ]
         },
-        "sha256:92c447d0750c98a6f880bf092f072b4f768ce0504644cc8e1a6066574e420d3b": {
-          "downloads": 17,
-          "tags": [
-            "0.4.17"
-          ]
-        },
         "sha256:94f9d2156a90a8778d35d5e9492b42d363ddfd4f6d4552a0fcaadf89bc1967f8": {
           "downloads": 3,
           "tags": [
@@ -933,7 +921,7 @@
           ]
         },
         "sha256:a1e659d9db2686ab19887effc530c45c0102f557869d9912b68d69e361e93307": {
-          "downloads": 7,
+          "downloads": 24,
           "tags": [
             "0.5.9"
           ]
@@ -980,10 +968,22 @@
             "0.5.5"
           ]
         },
+        "sha256:c64d3febdd7c21377741539854644f972f300023cbd28637b3b939b0d6f90056": {
+          "downloads": 7,
+          "tags": [
+            "0.5.10"
+          ]
+        },
         "sha256:c781737846ee465eb5f516998de62ff935b9e72f9888798d83de1da6e1261c54": {
           "downloads": 59,
           "tags": [
             "0.4.31"
+          ]
+        },
+        "sha256:d2f8cbe829eb43e90accfe7ef64d3c59fdee012d45663e7eb20ebfc49b261d19": {
+          "downloads": 5,
+          "tags": [
+            "0.6.0-dev.4"
           ]
         },
         "sha256:d6087a11852e9fa0748ee1cb1af689859f65c45d3a2dfa5f840ea6faa099015a": {
