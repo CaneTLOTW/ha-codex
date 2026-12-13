@@ -47,7 +47,8 @@ async function run(engine, name, touch = false) {
             assert.deepEqual(voice,{column:'9',row:'1'});
         } else {
             assert.equal(await page.locator('.codex-upload-toolbar').count(),1);
-            assert.equal(await page.getByRole('button',{name:/Upload/}).count(),1);
+            // Fixture intentionally disables direct upload; Voice must remain reachable.
+            assert.equal(await page.getByRole('button',{name:/Upload/}).count(),0);
         }
         const files = page.getByRole('button',{name:'Files',exact:true});
         await files.click();
