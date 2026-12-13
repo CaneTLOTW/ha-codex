@@ -55,3 +55,10 @@ Optional `workspace_explorer_enabled: false` by default. The top Files dialog li
 ## Native status line, revised after owner observation 2026-12-12
 
 The owner sees model/effort, weekly remaining allowance, blended used tokens, total input/output and active agent in the native Codex CLI. Default `terminal_statusline: native`: do not generate or replace the CLI status line. Keep compact/extended as explicit opt-in presets, include native used-tokens in both, retain ownership-aware user overrides. In upstream CLI 0.177.1 `used-tokens` = max(input - cached input, 0) + output; total input includes cached input; this is not a billing estimate or remaining quota. See `codex-rs/tui/src/token_usage.rs` and `chatwidget/status_surfaces.rs`. Native `/agents` and `/subagents` first; no separate token tracking, no duplicated HTML status footer or CLI fork. Actual per-turn/subagent usage reporting remains a separate capability gap, not an excuse to scrape state or display fabricated usage.
+
+## 0.6.0-dev.5 — owner-directed bottom toolbar consolidation
+
+Remove the duplicate top Copy/Paste/Upload/Voice/Files toolbar; native copy/paste and the existing desktop upload dock/mobile paperclip remain. Voice is a microphone icon in the desktop dock, independent of whether direct upload is enabled. On mobile all 16 original technical keys retain their rows; a ninth column holds Voice across both rows, or Voice and the optional read-only Files browser when enabled. No additional row. Actual narrow-screen ergonomics and resize must be accepted on real devices.
+
+Voice checks actual browser API capability, not a blanket secure-context flag, and Start is clickable when idle to explain unavailable features. HTTP alone is not proof of available microphone APIs: browser policy and Ingress framing may still block microphone access; OS dictation remains a fallback. No browser flags, insecure-origin overrides, public port, privilege or permission-policy changes. The upstream Claude reference also checks secure context; the locally working HTTP setup has not yet been reproduced. The simulated HTTP-capability smoke case is not a real microphone test.
+

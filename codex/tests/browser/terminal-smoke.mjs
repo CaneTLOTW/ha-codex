@@ -78,7 +78,7 @@ async function run(engine, name, touch = false) {
         await bottom.getByRole('button',{name:'Voice',exact:true}).click();
         assert.ok(await startRecording.isEnabled());
         await startRecording.click();
-        assert.match(await page.getByRole('status').textContent(),/unavailable on this HTTP origin/);
+        assert.match(await page.getByRole('dialog',{name:'Voice input'}).getByRole('status').textContent(),/unavailable on this HTTP origin/);
         await page.getByRole('button',{name:'Close',exact:true}).click();
         if (touch) {
             const before = await page.evaluate(()=>window.term.buffer.active.viewportY);

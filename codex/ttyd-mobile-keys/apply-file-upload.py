@@ -569,15 +569,13 @@ def apply(root: Path) -> None:
                     <section class="codex-upload-dock">
                         <div class="codex-upload-toolbar">
                             {uploadEnabled && (
-                                <>
-                                    <button type="button" onClick={this.toggleUpload} aria-expanded={uploadOpen}>
-                                        {uploadOpen ? '▾' : '▸'} Upload
-                                    </button>
-                                    <button type="button" onClick={this.chooseImages}>▧ Bild</button>
-                                    <button type="button" onClick={this.chooseFiles}>＋ Datei</button>
-                                    <button type="button" onClick={this.chooseFolder}>▱ Ordner</button>
-                                </>
+                                <button type="button" onClick={this.toggleUpload} aria-expanded={uploadOpen}>
+                                    {uploadOpen ? '▾' : '▸'} Upload
+                                </button>
                             )}
+                            {uploadEnabled && <button type="button" onClick={this.chooseImages}>▧ Bild</button>}
+                            {uploadEnabled && <button type="button" onClick={this.chooseFiles}>＋ Datei</button>}
+                            {uploadEnabled && <button type="button" onClick={this.chooseFolder}>▱ Ordner</button>}
                             {this.renderVoiceButton(false)}
                             {this.state.workspaceEnabled && this.renderFilesButton(false)}
                             {uploadEnabled && <span class="codex-upload-hint">Strg+V = Screenshot / Bild</span>}
