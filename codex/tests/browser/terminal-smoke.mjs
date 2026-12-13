@@ -11,11 +11,31 @@ async function run(engine, name, touch = false) {
     const browser = await engine.launch({headless:true});
     try {
         const profile = engine === webkit ? devices['iPhone 13'] : devices['Pixel 7'];
-        const context = await browser.newContext(touch ? {...profile} : {viewport:{width:1280,height:800}});
+        const context = await browser.newContext(touch ? {...profile,locale:'de-DE'} : {viewport:{width:1280,height:800},locale:'de-DE'});
         const page = await context.newPage();
-        // Exercise the documented fallback without reading the runner clipboard.
+        page.on('pageerror', error => console.error(name + ' page error: ' + error.message));
+        // Install the speech double in the page world before app initialization.
+        // The fixture only emits speech events; the app must update the transcript.
         await page.addInitScript(() => {
             try { Object.defineProperty(navigator,'clipboard',{value:undefined,configurable:true}); } catch {}
+            const fixture = {created:0,started:0,stopped:0,aborted:0,instance:null};
+            class FakeRecognition {
+                constructor() { fixture.created++; fixture.instance = this; }
+                start() { fixture.started++; }
+                stop() { fixture.stopped++; setTimeout(()=>this.onend?.(),0); }
+                abort() { fixture.aborted++; }
+            }
+            fixture.emit = (text) => {
+                if (typeof fixture.instance?.onresult !== 'function') throw new Error('Missing speech result handler');
+                fixture.instance.onresult({results:[[{transcript:text}]]});
+            };
+            fixture.deny = () => {
+                if (typeof fixture.instance?.onerror !== 'function') throw new Error('Missing speech error handler');
+                fixture.instance.onerror({error:'not-allowed'});
+            };
+            Object.defineProperty(window,'__codexVoiceFixture',{value:fixture});
+            Object.defineProperty(window,'SpeechRecognition',{value:FakeRecognition,configurable:true,writable:true});
+            Object.defineProperty(window,'webkitSpeechRecognition',{value:FakeRecognition,configurable:true,writable:true});
         });
         await page.goto(url);
         await page.waitForFunction(() => window.term?.buffer?.active?.length > 0);
@@ -62,24 +82,47 @@ async function run(engine, name, touch = false) {
         await page.waitForFunction(()=>document.querySelector('textarea[aria-label="File preview"]')?.value.includes('+export const value = 43;'));
         assert.match(await preview.inputValue(), /-export const value = 42;/);
         await page.getByRole('button',{name:'Close',exact:true}).click();
-        // Simulate an HTTP origin where a browser exposes speech recognition.
-        // This verifies our capability gate, not physical microphone access.
+        // Simulate the application's HTTP capability check, not browser permission.
         await page.evaluate(() => {
             Object.defineProperty(window,'isSecureContext',{value:false,configurable:true});
-            const FakeRecognition = class {
-                start() { this.onresult?.({results:[[{transcript:'VOICE-TEST'}]]}); }
-                stop() { this.onend?.(); }
-                abort() {}
-            };
-            Object.defineProperty(window,'SpeechRecognition',{value:FakeRecognition,configurable:true});
         });
         await bottom.getByRole('button',{name:'Voice',exact:true}).click();
-        const startRecording = page.getByRole('button',{name:'Start recording',exact:true});
+        const dialog = page.getByRole('dialog',{name:'Voice input'});
+        const startRecording = dialog.getByRole('button',{name:'Start recording',exact:true});
+        const status = dialog.getByRole('status');
+        const transcript = dialog.getByRole('textbox',{name:'Clipboard text'});
+        await dialog.getByRole('textbox',{name:'Language'}).fill('de-DE');
         assert.ok(await startRecording.isEnabled());
         await startRecording.click();
-        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Clipboard text"]')?.value==='VOICE-TEST');
-        await page.getByRole('button',{name:'Stop',exact:true}).click();
-        await page.getByRole('button',{name:'Close',exact:true}).click();
+        const diagnostic = await page.evaluate(() => ({
+            secure:window.isSecureContext, speech:typeof window.SpeechRecognition,
+            created:window.__codexVoiceFixture.created,started:window.__codexVoiceFixture.started,
+            language:window.__codexVoiceFixture.instance?.lang,
+            status:document.querySelector('[aria-label="Voice input"] [role="status"]')?.textContent,
+        }));
+        console.log(name + ' voice start: ' + JSON.stringify(diagnostic));
+        assert.equal(diagnostic.secure,false);
+        assert.equal(diagnostic.created,1,'application must construct the injected speech recognizer');
+        assert.equal(diagnostic.started,1,'application must start the injected speech recognizer');
+        assert.equal(diagnostic.language,'de-DE');
+        assert.match(diagnostic.status || '',/Listening/);
+        // Deliver results after Start has rendered, matching asynchronous Web Speech events.
+        await page.evaluate(()=>window.__codexVoiceFixture.emit('VOICE-TEST'));
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Clipboard text"]')?.value==='VOICE-TEST',null,{timeout:5000});
+        await page.evaluate(()=>window.__codexVoiceFixture.emit('VOICE-TEST revised'));
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Clipboard text"]')?.value==='VOICE-TEST revised',null,{timeout:5000});
+        await dialog.getByRole('button',{name:'Stop',exact:true}).click();
+        await page.waitForFunction(()=>document.querySelector('[aria-label="Voice input"] [role="status"]')?.textContent.includes('Recording ended'),null,{timeout:5000});
+        assert.equal(await transcript.inputValue(),'VOICE-TEST revised');
+        assert.ok(await transcript.isEditable());
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        // Permission denied must be an explicit, recoverable error.
+        await bottom.getByRole('button',{name:'Voice',exact:true}).click();
+        await startRecording.click();
+        await page.evaluate(()=>window.__codexVoiceFixture.deny());
+        await page.waitForFunction(()=>document.querySelector('[aria-label="Voice input"] [role="status"]')?.textContent.includes('Microphone permission denied'),null,{timeout:5000});
+        assert.ok(await startRecording.isEnabled());
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
         await page.evaluate(() => {
             Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true});
             Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true});
@@ -87,8 +130,8 @@ async function run(engine, name, touch = false) {
         await bottom.getByRole('button',{name:'Voice',exact:true}).click();
         assert.ok(await startRecording.isEnabled());
         await startRecording.click();
-        assert.match(await page.getByRole('dialog',{name:'Voice input'}).getByRole('status').textContent(),/unavailable on this HTTP origin/);
-        await page.getByRole('button',{name:'Close',exact:true}).click();
+        assert.match(await status.textContent(),/unavailable on this HTTP origin/);
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
         if (touch) {
             const before = await page.evaluate(()=>window.term.buffer.active.viewportY);
             assert.ok(before>0);
@@ -126,8 +169,16 @@ async function run(engine, name, touch = false) {
     } finally { await browser.close(); }
 }
 
+const failures = [];
 for (const [engine,name,touch] of [
     [chromium,'Chromium desktop',false], [firefox,'Firefox desktop',false],
     [webkit,'WebKit desktop',false], [chromium,'Chromium touch viewport',true],
     [webkit,'WebKit touch viewport',true]
-]) await run(engine,name,touch);
+]) {
+    try { await run(engine,name,touch); }
+    catch (error) {
+        console.error('FAIL '+name, error);
+        failures.push(name);
+    }
+}
+assert.deepEqual(failures, [], 'all five browser profiles must pass');
