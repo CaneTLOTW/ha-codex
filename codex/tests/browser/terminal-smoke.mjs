@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {chromium, firefox, webkit} from 'playwright';
+import {chromium, firefox, webkit, devices} from 'playwright';
 
 const url = process.env.TEST_TTYD_URL || 'http://127.0.0.1:17681/';
 const terminalText = () => {
@@ -10,10 +10,8 @@ const terminalText = () => {
 async function run(engine, name, touch = false) {
     const browser = await engine.launch({headless:true});
     try {
-        const context = await browser.newContext(touch ? {
-            viewport:{width:390,height:844}, hasTouch:true,
-            userAgent:'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 Mobile Safari/537.36'
-        } : {viewport:{width:1280,height:800}});
+        const profile = engine === webkit ? devices['iPhone 13'] : devices['Pixel 7'];
+        const context = await browser.newContext(touch ? {...profile} : {viewport:{width:1280,height:800}});
         const page = await context.newPage();
         // Exercise the documented fallback without reading the runner clipboard.
         await page.addInitScript(() => {
@@ -25,6 +23,17 @@ async function run(engine, name, touch = false) {
             const b = window.term.buffer.active;
             return Array.from({length:b.length},(_,i)=>b.getLine(i)?.translateToString(true)||'').some(s=>s.includes('fixture-ready'));
         });
+        const capabilities = await page.evaluate(() => ({
+            ua: navigator.userAgent, platform: navigator.platform,
+            maxTouchPoints: navigator.maxTouchPoints ?? null,
+            touchEvents: 'ontouchstart' in window,
+            coarse: matchMedia('(hover: none) and (pointer: coarse)').matches,
+            viewport: [innerWidth, innerHeight],
+            controls: document.querySelectorAll('.mobile-keys').length
+        }));
+        console.log(name + ' capabilities: ' + JSON.stringify(capabilities));
+        assert.equal(capabilities.controls, touch ? 1 : 0, 'mobile controls must match device profile');
+        if (touch) await page.locator('.mobile-keys').waitFor({state:'visible'});
         const files = page.getByRole('button',{name:'Files',exact:true});
         await files.click();
         await page.getByRole('button',{name:/fixture/}).click();

@@ -107,5 +107,12 @@ class TerminalInteractionTests(unittest.TestCase):
         self.assertNotIn("this.xterm.sendData", voice)
         self.assertNotIn("insertClipboardText(", voice)
 
+    def test_mobile_detection_keeps_desktop_and_webkit_touch_paths_consistent(self):
+        patch = PATCH.read_text()
+        self.assertEqual(patch.count("const touchCapable = touchPoints > 0 || 'ontouchstart' in targetWindow || coarsePrimaryPointer;"), 2)
+        self.assertEqual(patch.count("return touchCapable && (mobilePlatform || coarsePrimaryPointer);"), 2)
+        self.assertIn("if (shouldUseNativeTouchSelection(window)) return;", patch)
+        self.assertNotIn("if (touchPoints <= 0) return false;", patch)
+
 if __name__ == "__main__":
     unittest.main()
