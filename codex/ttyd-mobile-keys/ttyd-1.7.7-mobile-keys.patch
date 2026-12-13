@@ -2,7 +2,7 @@ diff --git a/html/src/components/terminal/index.tsx b/html/src/components/termin
 index b42bf15..4647c7f 100644
 --- a/html/src/components/terminal/index.tsx
 +++ b/html/src/components/terminal/index.tsx
-@@ -11,30 +11,294 @@ interface Props extends XtermOptions {
+@@ -11,30 +11,288 @@ interface Props extends XtermOptions {
  
  interface State {
      modal: boolean;
@@ -264,12 +264,6 @@ index b42bf15..4647c7f 100644
 +                    if (!this.touchControls) this.container = c as HTMLElement;
 +                }}
 +            >
-+                <nav class="codex-workspace-tools" aria-label="Terminal workspace tools">
-+                    <button type="button" onClick={this.openCopy}>Copy</button>
-+                    <button type="button" onClick={this.openPaste}>Paste</button>
-+                    <button type="button" onClick={this.openVoice}>Voice</button>
-+                    {this.state.workspaceEnabled && <button type="button" onClick={this.openWorkspace}>Files</button>}
-+                </nav>
 +                {this.renderClipboardDialog()}
 +                {this.renderWorkspaceDialog()}
 +                {this.touchControls && (
@@ -300,7 +294,7 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +309,792 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +303,803 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
@@ -452,12 +446,23 @@ index b42bf15..4647c7f 100644
 +        return browser.SpeechRecognition || browser.webkitSpeechRecognition;
 +    }
 +
++    private voiceUnavailableReason(mode: 'browser' | 'ha'): string {
++        const fallback = ' Use keyboard dictation or type in the text box.';
++        if (mode === 'browser' && !this.recognitionConstructor()) {
++            return (window.isSecureContext ? 'Browser speech recognition is unavailable.' : 'Browser speech recognition is unavailable on this HTTP origin.') + fallback;
++        }
++        if (mode === 'ha' && (!this.state.haSttEnabled || !navigator.mediaDevices?.getUserMedia || !window.AudioContext)) {
++            return (window.isSecureContext ? 'HA microphone recording or provider unavailable.' : 'Browser microphone API unavailable on this HTTP origin.') + fallback;
++        }
++        return '';
++    }
++
 +    @bind
 +    private openVoice() {
 +        this.closeWorkspace();
 +        this.cancelVoice();
 +        this.clipboardGeneration++;
-+        this.setState({ clipboardMode: 'voice', clipboardText: '', clipboardStatus: 'Review text before inserting. Browser speech may use an external speech service.' });
++        this.setState({ clipboardMode: 'voice', clipboardText: '', clipboardStatus: this.voiceUnavailableReason(this.state.voiceMode) || 'Review text before inserting. Browser speech may use an external speech service.' });
 +    }
 +
 +    private cancelVoice() {
@@ -485,8 +490,8 @@ index b42bf15..4647c7f 100644
 +        if (this.voiceSession || this.haRecording || this.state.clipboardMode !== 'voice') return;
 +        if (this.state.voiceMode === 'ha') { void this.startHARecording(); return; }
 +        const Recognition = this.recognitionConstructor();
-+        if (!window.isSecureContext || !Recognition) {
-+            this.setState({ clipboardStatus: 'Browser recognition unavailable. Use keyboard dictation or type in the text box.' });
++        if (!Recognition) {
++            this.setState({ clipboardStatus: this.voiceUnavailableReason('browser') });
 +            return;
 +        }
 +        const language = this.state.voiceLanguage.trim();
@@ -581,8 +586,8 @@ index b42bf15..4647c7f 100644
 +
 +    private async startHARecording() {
 +        const language = this.state.voiceLanguage.trim();
-+        if (!this.state.haSttEnabled || !window.isSecureContext || !navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
-+            this.setState({ clipboardStatus: 'HA recording unavailable. Use browser speech or OS keyboard dictation.' });
++        if (!this.state.haSttEnabled || !navigator.mediaDevices?.getUserMedia || !window.AudioContext) {
++            this.setState({ clipboardStatus: this.voiceUnavailableReason('ha') });
 +            return;
 +        }
 +        if (!/^[a-zA-Z]{2,3}([-_][a-zA-Z0-9]{2,8}){0,2}$/.test(language)) {
@@ -754,14 +759,14 @@ index b42bf15..4647c7f 100644
 +                            <small>{voiceMode === 'ha' ? 'Audio is sent only after you choose Transcribe in HA; the configured HA STT provider may be cloud-based.' : "Browser speech may be processed by the browser's speech provider. Recording is optional; OS keyboard dictation also works in the text box."}</small>
 +                            {haSttEnabled && (
 +                                <div class="codex-clipboard-actions">
-+                                    <button type="button" disabled={voiceActive} aria-pressed={voiceMode === 'browser'} onClick={() => this.setState({ voiceMode: 'browser' })}>Browser speech</button>
-+                                    <button type="button" disabled={voiceActive} aria-pressed={voiceMode === 'ha'} onClick={() => this.setState({ voiceMode: 'ha' })}>HA STT</button>
++                                    <button type="button" disabled={voiceActive} aria-pressed={voiceMode === 'browser'} onClick={() => this.setState({ voiceMode: 'browser', clipboardStatus: this.voiceUnavailableReason('browser') || 'Ready for browser speech.' })}>Browser speech</button>
++                                    <button type="button" disabled={voiceActive} aria-pressed={voiceMode === 'ha'} onClick={() => this.setState({ voiceMode: 'ha', clipboardStatus: this.voiceUnavailableReason('ha') || 'Ready for HA speech-to-text.' })}>HA STT</button>
 +                                </div>
 +                            )}
 +                            <div class="codex-clipboard-actions">
 +                                <label>Language <input value={voiceLanguage} disabled={voiceActive}
 +                                    onInput={event => this.setState({ voiceLanguage: (event.currentTarget as HTMLInputElement).value })} /></label>
-+                                <button type="button" onClick={this.startVoice} disabled={voiceActive || !window.isSecureContext || (voiceMode === 'browser' ? !this.recognitionConstructor() : !haSttEnabled || !navigator.mediaDevices?.getUserMedia || !window.AudioContext)}>Start recording</button>
++                                <button type="button" onClick={this.startVoice} disabled={voiceActive}>Start recording</button>
 +                                <button type="button" onClick={this.stopVoice} disabled={!voiceActive || haVoiceReady}>Stop</button>
 +                                {voiceMode === 'ha' && <button type="button" onClick={() => void this.transcribeHARecording()} disabled={!haVoiceReady}>Transcribe in HA</button>}
 +                                {voiceActive && <button type="button" onClick={() => { this.cancelVoice(); this.setState({ clipboardStatus: 'Recording cancelled; any already submitted request may finish at the provider.' }); }}>Cancel</button>}
@@ -1594,7 +1599,7 @@ diff --git a/html/src/style/index.scss b/html/src/style/index.scss
 index 0f9244b..c8b266c 100644
 --- a/html/src/style/index.scss
 +++ b/html/src/style/index.scss
-@@ -7,12 +7,190 @@ body {
+@@ -7,12 +7,185 @@ body {
  }
  
  #terminal-container {
@@ -1614,15 +1619,6 @@ index 0f9244b..c8b266c 100644
    }
  }
 +
-+.codex-workspace-tools {
-+  display: flex;
-+  flex: 0 0 auto;
-+  gap: 6px;
-+  padding: 5px 8px;
-+  background: #181825;
-+  border-bottom: 1px solid #45475a;
-+}
-+.codex-workspace-tools button,
 +.codex-clipboard-dialog button {
 +  min-height: 32px;
 +  border: 1px solid #585b70;
@@ -1632,6 +1628,10 @@ index 0f9244b..c8b266c 100644
 +  padding: 3px 9px;
 +  font: inherit;
 +  touch-action: manipulation;
++}
++.codex-clipboard-dialog button:disabled {
++  opacity: .45;
++  cursor: not-allowed;
 +}
 +.codex-clipboard-shade {
 +  position: absolute;

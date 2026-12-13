@@ -558,31 +558,31 @@ def apply(root: Path) -> None:
                         {uploadEnabled ? this.renderMobileUploadButton(uploadEntries) : this.renderShiftLock(shiftLock)}
                         {mobileKeys.slice(8, 9).map(this.renderMobileKey)}
                         {this.renderKeyboardDismiss()}
+                        {this.renderVoiceButton(true)}
+                        {this.state.workspaceEnabled && this.renderFilesButton(true)}
                     </nav>
                 )}
 '''
     replace_once(terminal, mobile_nav, new_nav)
 
-    # Reuse the same native picker; the accepted lower paperclip remains unchanged.
-    replace_once(
-        terminal,
-        "                    <button type=\"button\" onClick={this.openPaste}>Paste</button>\n",
-        "                    <button type=\"button\" onClick={this.openPaste}>Paste</button>\n"
-        "                    {uploadEnabled && <button type=\"button\" onClick={this.chooseFiles}>Upload</button>}\n",
-    )
-
-    upload_elements = r'''                {uploadEnabled && !this.touchControls && (
+    upload_elements = r'''                {!this.touchControls && (
                     <section class="codex-upload-dock">
                         <div class="codex-upload-toolbar">
-                            <button type="button" onClick={this.toggleUpload} aria-expanded={uploadOpen}>
-                                {uploadOpen ? '▾' : '▸'} Upload
-                            </button>
-                            <button type="button" onClick={this.chooseImages}>▧ Bild</button>
-                            <button type="button" onClick={this.chooseFiles}>＋ Datei</button>
-                            <button type="button" onClick={this.chooseFolder}>▱ Ordner</button>
-                            <span class="codex-upload-hint">Strg+V = Screenshot / Bild</span>
+                            {uploadEnabled && (
+                                <>
+                                    <button type="button" onClick={this.toggleUpload} aria-expanded={uploadOpen}>
+                                        {uploadOpen ? '▾' : '▸'} Upload
+                                    </button>
+                                    <button type="button" onClick={this.chooseImages}>▧ Bild</button>
+                                    <button type="button" onClick={this.chooseFiles}>＋ Datei</button>
+                                    <button type="button" onClick={this.chooseFolder}>▱ Ordner</button>
+                                </>
+                            )}
+                            {this.renderVoiceButton(false)}
+                            {this.state.workspaceEnabled && this.renderFilesButton(false)}
+                            {uploadEnabled && <span class="codex-upload-hint">Strg+V = Screenshot / Bild</span>}
                         </div>
-                        {uploadOpen && (
+                        {uploadEnabled && uploadOpen && (
                             <div class="codex-upload-expanded">
                                 <div
                                     class="codex-upload-dropzone"
@@ -643,6 +643,32 @@ def apply(root: Path) -> None:
     @bind
     private toggleUpload() {
         this.setState(state => ({ uploadOpen: !state.uploadOpen }), () => this.xterm.fit());
+    }
+
+    private renderVoiceButton(mobile: boolean) {
+        return (
+            <button type="button" aria-label="Voice" title="Spracheingabe"
+                class={mobile ? 'mobile-key codex-voice-key' + (this.state.workspaceEnabled ? ' with-files' : '') : 'codex-voice-button'}
+                onClick={this.openVoice}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect x="9" y="2" width="6" height="13" rx="3"/>
+                    <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/>
+                </svg>
+            </button>
+        );
+    }
+
+    private renderFilesButton(mobile: boolean) {
+        return (
+            <button type="button" aria-label="Files" title="Dateibrowser (Lesemodus)"
+                class={mobile ? 'mobile-key codex-files-key' : 'codex-files-button'} onClick={this.openWorkspace}>
+                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M3 5h6l2 3h10v12H3z"/>
+                </svg>
+            </button>
+        );
     }
 
     /** One iOS gesture opens the native Files/Photos/Camera chooser directly.
@@ -753,7 +779,7 @@ def apply(root: Path) -> None:
 
     css = r'''
 /* Developer direct-upload dock: desktop remains as in dev.10.
- * Mobile does not allocate any additional tray height. */
+ * Voice and optional Files share the existing bottom controls. */
 .ttyd-upload-desktop .terminal-viewport {
   overflow: hidden;
 }
@@ -837,6 +863,30 @@ def apply(root: Path) -> None:
   background: #414155;
   border-radius: 5px;
   padding: 4px 7px;
+}
+
+/* Keep all 16 original technical keys in their original rows. One extra
+ * column holds Voice and (only when enabled) the read-only file browser. */
+.ttyd-touch-controls .mobile-keys {
+  grid-template-columns: repeat(9, minmax(0, 1fr));
+}
+.mobile-key.codex-voice-key, .mobile-key.codex-files-key,
+.codex-voice-button, .codex-files-button {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.mobile-key.codex-voice-key {
+  grid-column: 9;
+  grid-row: 1 / span 2;
+  height: auto;
+}
+.mobile-key.codex-voice-key.with-files { grid-row: 1; }
+.mobile-key.codex-files-key { grid-column: 9; grid-row: 2; }
+.codex-voice-button svg, .codex-files-button svg,
+.mobile-key.codex-voice-key svg, .mobile-key.codex-files-key svg {
+  pointer-events: none;
+  flex-shrink: 0;
 }
 
 /* Small monochrome paperclip in the exact old Caps position.

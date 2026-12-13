@@ -1,4 +1,4 @@
-"""Developer 0.6.0-dev.4 direct mobile picker and private transport regressions."""
+"""Developer 0.6.0-dev.5 direct mobile picker and private transport regressions."""
 import shutil
 import subprocess
 import unittest
@@ -17,7 +17,7 @@ DOCKER = ROOT / "Dockerfile"
 class DirectFileUploadTests(unittest.TestCase):
     def test_developer_only_gate_and_multi_language_controls(self):
         config = yaml.safe_load(CONFIG.read_text())
-        self.assertEqual(config["version"], "0.6.0-dev.4")
+        self.assertEqual(config["version"], "0.6.0-dev.5")
         self.assertEqual(config["name"], "Codex Deployment")
         self.assertIs(config["options"]["direct_file_upload"], True)
         self.assertEqual(config["schema"]["direct_file_upload"], "bool")
@@ -92,7 +92,9 @@ class DirectFileUploadTests(unittest.TestCase):
         self.assertNotIn("codex-upload-mobile-actions", source)
         self.assertNotIn("<Fragment>", source)
         self.assertIn("uploadOpen: !this.touchControls", source)
-        self.assertIn("uploadEnabled && !this.touchControls", source)
+        self.assertIn("uploadEnabled && uploadOpen", source)
+        self.assertIn("grid-template-columns: repeat(9, minmax(0, 1fr))", source)
+        self.assertIn("grid-row: 1 / span 2", source)
 
         self.assertIn("mobileKeys.slice(2, 7).map(this.renderMobileKey)", source)
         self.assertIn("mobileKeys.slice(0, 2).map(this.renderMobileKey)", source)

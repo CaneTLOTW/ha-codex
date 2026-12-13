@@ -34,6 +34,13 @@ async function run(engine, name, touch = false) {
         console.log(name + ' capabilities: ' + JSON.stringify(capabilities));
         assert.equal(capabilities.controls, touch ? 1 : 0, 'mobile controls must match device profile');
         if (touch) await page.locator('.mobile-keys').waitFor({state:'visible'});
+        assert.equal(await page.locator('.codex-workspace-tools').count(),0);
+        const bottom = page.locator(touch ? '.mobile-keys' : '.codex-upload-toolbar');
+        await bottom.getByRole('button',{name:'Voice',exact:true}).waitFor({state:'visible'});
+        await bottom.getByRole('button',{name:'Files',exact:true}).waitFor({state:'visible'});
+        assert.equal(await page.getByRole('button',{name:'Voice',exact:true}).count(),1);
+        assert.equal(await page.getByRole('button',{name:'Copy',exact:true}).count(),0);
+        assert.equal(await page.getByRole('button',{name:'Paste',exact:true}).count(),0);
         const files = page.getByRole('button',{name:'Files',exact:true});
         await files.click();
         await page.getByRole('button',{name:/fixture/}).click();
@@ -45,6 +52,33 @@ async function run(engine, name, touch = false) {
         await page.getByRole('button',{name:'Git diff',exact:true}).click();
         await page.waitForFunction(()=>document.querySelector('textarea[aria-label="File preview"]')?.value.includes('+export const value = 43;'));
         assert.match(await preview.inputValue(), /-export const value = 42;/);
+        await page.getByRole('button',{name:'Close',exact:true}).click();
+        // Simulate an HTTP origin where a browser exposes speech recognition.
+        // This verifies our capability gate, not physical microphone access.
+        await page.evaluate(() => {
+            Object.defineProperty(window,'isSecureContext',{value:false,configurable:true});
+            const FakeRecognition = class {
+                start() { this.onresult?.({results:[[{transcript:'VOICE-TEST'}]]}); }
+                stop() { this.onend?.(); }
+                abort() {}
+            };
+            Object.defineProperty(window,'SpeechRecognition',{value:FakeRecognition,configurable:true});
+        });
+        await bottom.getByRole('button',{name:'Voice',exact:true}).click();
+        const startRecording = page.getByRole('button',{name:'Start recording',exact:true});
+        assert.ok(await startRecording.isEnabled());
+        await startRecording.click();
+        await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Clipboard text"]')?.value==='VOICE-TEST');
+        await page.getByRole('button',{name:'Stop',exact:true}).click();
+        await page.getByRole('button',{name:'Close',exact:true}).click();
+        await page.evaluate(() => {
+            Object.defineProperty(window,'SpeechRecognition',{value:undefined,configurable:true});
+            Object.defineProperty(window,'webkitSpeechRecognition',{value:undefined,configurable:true});
+        });
+        await bottom.getByRole('button',{name:'Voice',exact:true}).click();
+        assert.ok(await startRecording.isEnabled());
+        await startRecording.click();
+        assert.match(await page.getByRole('status').textContent(),/unavailable on this HTTP origin/);
         await page.getByRole('button',{name:'Close',exact:true}).click();
         if (touch) {
             const before = await page.evaluate(()=>window.term.buffer.active.viewportY);

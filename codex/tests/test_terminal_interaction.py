@@ -77,7 +77,11 @@ class TerminalInteractionTests(unittest.TestCase):
 
     def test_explicit_clipboard_actions(self):
         patch = PATCH.read_text()
-        self.assertIn('aria-label="Terminal workspace tools"', patch)
+        self.assertNotIn('aria-label="Terminal workspace tools"', patch)
+        materializer = (ROOT / "ttyd-mobile-keys/apply-file-upload.py").read_text()
+        self.assertIn("this.renderVoiceButton(true)", materializer)
+        self.assertIn("this.renderVoiceButton(false)", materializer)
+        self.assertIn("this.state.workspaceEnabled && this.renderFilesButton", materializer)
         self.assertIn("const items = await clipboard.read();", patch)
         self.assertIn("Clipboard access blocked", patch)
         self.assertIn("this.xterm.pasteClipboardImage(blob)", patch)
@@ -100,6 +104,10 @@ class TerminalInteractionTests(unittest.TestCase):
         self.assertIn("up to 120 seconds", patch)
         self.assertIn("combined.slice(0, 16384)", patch)
         self.assertIn("engine.start()", patch)
+        self.assertIn("private voiceUnavailableReason(", patch)
+        self.assertNotIn("!window.isSecureContext || !Recognition", patch)
+        self.assertNotIn("disabled={voiceActive || !window.isSecureContext", patch)
+        self.assertIn("onClick={this.startVoice} disabled={voiceActive}", patch)
         self.assertIn("this.cancelVoice();", patch)
         self.assertIn("readOnly={voiceActive}", patch)
         self.assertIn("disabled={!clipboardText || voiceActive}", patch)

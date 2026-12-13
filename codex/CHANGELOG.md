@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0-dev.5] - 2026-12-13
+
+- Remove the redundant upper terminal toolbar. Move Voice and the opt-in read-only Files browser into the existing lower controls; preserve native clipboard and direct upload, plus all existing mobile technical keys.
+- Use capability detection rather than a blanket secure-context gate for browser voice; give actionable feedback when browser microphone access is unavailable, including HTTP origins. HA STT still requires an available browser microphone API. No browser policy bypass.
+- Add browser regression coverage for lower tool placement, duplicate control removal, simulated HTTP speech and unavailable-provider fallback. Real microphone and device tests remain required.
+
 ## [0.6.0-dev.4] - 2026-12-13
 
 - Adopt Stable 0.5.9 / Codex CLI 0.177.3 and its model-selection schema without changing main.
