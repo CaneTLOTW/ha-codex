@@ -1,4 +1,4 @@
-"""Developer 0.6.0-dev.3 direct mobile picker and private transport regressions."""
+"""Developer 0.6.0-dev.4 direct mobile picker and private transport regressions."""
 import shutil
 import subprocess
 import unittest

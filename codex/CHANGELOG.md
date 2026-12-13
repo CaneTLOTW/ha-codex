@@ -2,6 +2,14 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0-dev.4] - 2026-12-13
+
+- Adopt Stable 0.5.9 / Codex CLI 0.177.3 and its model-selection schema without changing main.
+- Prefer the native Codex status line; compact and extended remain opt-in and preserve user preferences.
+- Mobile toolbar/native selection/desktop selection guard use consistent touch capability detection, including WebKit event and coarse-pointer fallbacks.
+- Run the browser smoke matrix with pinned iPhone 13 and Pixel 7 profiles on Ubuntu 24.04, log detected capabilities, keep desktop no-toolbar assertions and mobile toolbar visibility assertions. ARM64 build/CLI checks remain independent gates.
+- Developer candidate only. No unattended Puppet installation, no bottom key layout redesign, no duplicated CLI status UI. Publication and real device/HA acceptance are separate gates.
+
 ## [0.6.0-dev.3] - 2026-12-11
 
 - Optional browser file explorer over existing authenticated Ingress terminal connection, unprivileged private Unix socket, source previews, recent files and read-only bounded per-file Git HEAD diff.
@@ -27,6 +35,11 @@ All notable changes to this project will be documented in this file.
 - Native Codex footer preset (model/effort, context, 5h/week quota, cumulative input/output tokens), only where no user footer/provider is set. Use native /agents and /subagents; no CLI fork.
 - Optional internal Puppet Visual QA helper and generated automatic/manual acceptance instructions. Private temporary viewport captures, no token in Codex, no new browser or automatic installation. Actual image inspection remains required.
 - Remaining voice STT, safe workspace explorer, platform acceptance and bottom key-layout mockups are tracked separately in the same 0.6.0 development package; not a publish-ready release.
+
+## [0.5.9] - 2026-12-12
+
+### Changed
+- Update bundled OpenAI Codex CLI to 0.177.3.
 
 ## [0.5.8] - 2026-12-11
 
