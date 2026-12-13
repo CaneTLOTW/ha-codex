@@ -41,6 +41,14 @@ async function run(engine, name, touch = false) {
         assert.equal(await page.getByRole('button',{name:'Voice',exact:true}).count(),1);
         assert.equal(await page.getByRole('button',{name:'Copy',exact:true}).count(),0);
         assert.equal(await page.getByRole('button',{name:'Paste',exact:true}).count(),0);
+        if (touch) {
+            assert.equal(await bottom.locator('button').count(),18,'retain all 16 technical keys plus Voice and Files');
+            const voice = await bottom.getByRole('button',{name:'Voice',exact:true}).evaluate(el=>({column:getComputedStyle(el).gridColumnStart,row:getComputedStyle(el).gridRowStart}));
+            assert.deepEqual(voice,{column:'9',row:'1'});
+        } else {
+            assert.equal(await page.locator('.codex-upload-toolbar').count(),1);
+            assert.equal(await page.getByRole('button',{name:/Upload/}).count(),1);
+        }
         const files = page.getByRole('button',{name:'Files',exact:true});
         await files.click();
         await page.getByRole('button',{name:/fixture/}).click();
