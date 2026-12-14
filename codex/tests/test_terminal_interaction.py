@@ -96,7 +96,7 @@ class TerminalInteractionTests(unittest.TestCase):
         self.assertIn("public async pasteClipboardImage(image: Blob)", image)
         self.assertIn("if (!this.imagePasteEnabled) return false", image)
 
-    def test_voice_is_explicit_reviewed_and_bounded(self):
+    def test_voice_is_gesture_started_and_submission_is_explicit(self):
         patch = PATCH.read_text()
         self.assertIn("private recognitionConstructor()", patch)
         self.assertIn("webkitSpeechRecognition", patch)
@@ -104,6 +104,11 @@ class TerminalInteractionTests(unittest.TestCase):
         self.assertIn("up to 120 seconds", patch)
         self.assertIn("combined.slice(0, 16384)", patch)
         self.assertIn("engine.start()", patch)
+        self.assertIn("active.stopping === 'send' && active.final && active.transcript", patch)
+        self.assertIn("if (!session || session.stopping) return;", patch)
+        self.assertIn("if (submit && !bracketed)", patch)
+        self.assertIn("this.xterm.insertClipboardText(text, true)", patch)
+        self.assertIn("<select value={voiceLanguage}", patch)
         self.assertIn("private voiceUnavailableReason(", patch)
         self.assertNotIn("!window.isSecureContext || !Recognition", patch)
         self.assertNotIn("disabled={voiceActive || !window.isSecureContext", patch)

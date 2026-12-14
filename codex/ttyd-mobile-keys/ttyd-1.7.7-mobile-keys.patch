@@ -1,8 +1,8 @@
 diff --git a/html/src/components/terminal/index.tsx b/html/src/components/terminal/index.tsx
-index b42bf15..4647c7f 100644
+index b42bf15..f42c7b8 100644
 --- a/html/src/components/terminal/index.tsx
 +++ b/html/src/components/terminal/index.tsx
-@@ -11,30 +11,288 @@ interface Props extends XtermOptions {
+@@ -11,30 +11,291 @@ interface Props extends XtermOptions {
  
  interface State {
      modal: boolean;
@@ -35,7 +35,7 @@ index b42bf15..4647c7f 100644
 +    lang: string;
 +    continuous: boolean;
 +    interimResults: boolean;
-+    onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null;
++    onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }> & { isFinal: boolean }> }) => void) | null;
 +    onerror: ((event: { error: string }) => void) | null;
 +    onend: (() => void) | null;
 +    start(): void;
@@ -47,6 +47,9 @@ index b42bf15..4647c7f 100644
 +
 +interface VoiceSession {
 +    engine: BrowserRecognition;
++    transcript?: string;
++    final?: boolean;
++    stopping?: 'send' | 'review';
 +    generation: number;
 +    base: string;
 +    timeout?: ReturnType<typeof setTimeout>;
@@ -294,7 +297,7 @@ index b42bf15..4647c7f 100644
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +303,803 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +306,841 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
@@ -462,7 +465,10 @@ index b42bf15..4647c7f 100644
 +        this.closeWorkspace();
 +        this.cancelVoice();
 +        this.clipboardGeneration++;
-+        this.setState({ clipboardMode: 'voice', clipboardText: '', clipboardStatus: this.voiceUnavailableReason(this.state.voiceMode) || 'Review text before inserting. Browser speech may use an external speech service.' });
++        const generation = this.clipboardGeneration;
++        this.setState({ clipboardMode: 'voice', clipboardText: '', clipboardStatus: this.voiceUnavailableReason(this.state.voiceMode) }, () => {
++            if (generation === this.clipboardGeneration && this.state.voiceMode === 'browser') this.startVoice();
++        });
 +    }
 +
 +    private cancelVoice() {
@@ -512,16 +518,23 @@ index b42bf15..4647c7f 100644
 +                if (this.voiceSession !== active || active.generation !== this.clipboardGeneration) return;
 +                const text = Array.from(event.results).map(result => result[0]?.transcript || '').join(' ');
 +                const combined = [active.base.trimEnd(), text].filter(Boolean).join(' ');
-+                this.setState({ clipboardText: combined.slice(0, 16384) });
++                active.transcript = combined.slice(0, 16384);
++                active.final = combined.length < 16384 && !!text.trim() && Array.from(event.results).every(result => result.isFinal);
++                this.setState({ clipboardText: active.transcript });
 +                if (combined.length >= 16384) this.stopVoice();
 +            };
 +            engine.onerror = event => this.finishVoice(active, event.error === 'not-allowed'
 +                ? 'Microphone permission denied. Use keyboard dictation or type.'
 +                : 'Speech recognition unavailable. Review or edit the partial text.');
-+            engine.onend = () => this.finishVoice(active, 'Recording ended. Review or append another recording.');
++            engine.onend = () => {
++                if (this.voiceSession !== active || active.generation !== this.clipboardGeneration) return;
++                const send = active.stopping === 'send' && active.final && active.transcript;
++                this.finishVoice(active, 'Recording ended. Review or append another recording.');
++                if (send) this.sendVoiceText(send);
++            };
 +            active.timeout = setTimeout(() => this.stopVoice(), 120000);
 +            this.setState({ voiceActive: true, clipboardStatus: 'Listening (up to 120 seconds). Stop to review.' });
-+            // Microphone access happens only after the explicit Start click.
++            // The microphone button and Start recording are the only start gestures.
 +            engine.start();
 +        } catch (_error) {
 +            if (session) this.finishVoice(session, 'Speech recognition could not start.');
@@ -531,9 +544,15 @@ index b42bf15..4647c7f 100644
 +
 +    @bind
 +    private stopVoice() {
++        this.endRecording(false);
++    }
++
++    private endRecording(send: boolean) {
 +        if (this.haRecording) { this.stopHARecording(); return; }
 +        const session = this.voiceSession;
-+        if (!session) return;
++        if (!session || session.stopping) return;
++        session.stopping = send ? 'send' : 'review';
++        this.setState({ clipboardStatus: 'Finishing recording…' });
 +        if (session.timeout !== undefined) clearTimeout(session.timeout);
 +        session.timeout = setTimeout(() => this.finishVoice(session, 'Recording stopped. Review the text.'), 5000);
 +        try { session.engine.stop(); } catch (_error) {
@@ -744,7 +763,20 @@ index b42bf15..4647c7f 100644
 +        this.xterm.focus();
 +    }
 +
++    private sendVoiceText(text: string) {
++        if (this.state.clipboardMode !== 'voice' || !text.trim()) return;
++        const error = this.xterm.insertClipboardText(text, true);
++        if (error) {
++            this.setState({ clipboardStatus: error });
++            return;
++        }
++        this.closeClipboard();
++        this.xterm.focus();
++    }
++
 +    private renderClipboardDialog() {
++        const german = navigator.language.startsWith('de');
++        const languages = new Set([navigator.language, 'de-DE', 'de-AT', 'de-CH', 'en-US', 'en-GB', 'es-ES', 'fr-FR', 'it-IT', 'nl-NL', 'pl-PL', 'pt-BR', 'pt-PT', 'tr-TR', 'uk-UA', 'ja-JP', 'zh-CN', ...navigator.languages]);
 +        const { clipboardMode, clipboardText, clipboardStatus, voiceActive, voiceLanguage, voiceMode, haSttEnabled, haVoiceReady } = this.state;
 +        if (!clipboardMode) return null;
 +        const title = clipboardMode === 'copy' ? 'Copy terminal text' : clipboardMode === 'voice' ? 'Voice input' : 'Paste into terminal';
@@ -764,10 +796,16 @@ index b42bf15..4647c7f 100644
 +                                </div>
 +                            )}
 +                            <div class="codex-clipboard-actions">
-+                                <label>Language <input value={voiceLanguage} disabled={voiceActive}
-+                                    onInput={event => this.setState({ voiceLanguage: (event.currentTarget as HTMLInputElement).value })} /></label>
-+                                <button type="button" onClick={this.startVoice} disabled={voiceActive}>Start recording</button>
-+                                <button type="button" onClick={this.stopVoice} disabled={!voiceActive || haVoiceReady}>Stop</button>
++                                {voiceMode === 'browser' && voiceActive &&
++                                    <button type="button" class="voice-send" disabled={!!this.voiceSession?.stopping}
++                                        onClick={() => this.endRecording(true)}>{german ? 'Beenden und senden' : 'Stop and send'}</button>}
++                                {voiceActive
++                                    ? <button type="button" onClick={this.stopVoice} disabled={haVoiceReady || !!this.voiceSession?.stopping}>{german ? 'Nur stoppen' : 'Stop'}</button>
++                                    : <button type="button" onClick={this.startVoice} disabled={voiceActive}>Start recording</button>}
++                                <label>Language <select value={voiceLanguage} disabled={voiceActive}
++                                    onChange={event => this.setState({ voiceLanguage: (event.currentTarget as HTMLSelectElement).value })}>
++                                    {Array.from(languages).filter(Boolean).map(lang => <option key={lang} value={lang}>{lang}</option>)}
++                                </select></label>
 +                                {voiceMode === 'ha' && <button type="button" onClick={() => void this.transcribeHARecording()} disabled={!haVoiceReady}>Transcribe in HA</button>}
 +                                {voiceActive && <button type="button" onClick={() => { this.cancelVoice(); this.setState({ clipboardStatus: 'Recording cancelled; any already submitted request may finish at the provider.' }); }}>Cancel</button>}
 +                            </div>
@@ -790,6 +828,9 @@ index b42bf15..4647c7f 100644
 +                    />
 +                    <small role="status">{clipboardStatus}</small>
 +                    <div class="codex-clipboard-actions">
++                        {clipboardMode === 'voice' && !voiceActive &&
++                            <button type="button" class="voice-send" disabled={!clipboardText.trim()}
++                                onClick={() => this.sendVoiceText(clipboardText)}>{german ? 'Senden' : 'Send'}</button>}
 +                        {clipboardMode === 'copy'
 +                            ? <button type="button" onClick={this.copyClipboardText}>Copy text</button>
 +                            : <button type="button" onClick={this.insertClipboardText} disabled={!clipboardText || voiceActive}>Insert without Enter</button>}
@@ -1099,10 +1140,10 @@ index b42bf15..4647c7f 100644
      showModal() {
          this.setState({ modal: true });
 diff --git a/html/src/components/terminal/xterm/index.ts b/html/src/components/terminal/xterm/index.ts
-index b643f92..47391b5 100644
+index b643f92..877c065 100644
 --- a/html/src/components/terminal/xterm/index.ts
 +++ b/html/src/components/terminal/xterm/index.ts
-@@ -74,6 +74,34 @@
+@@ -74,6 +74,34 @@ function addEventListener(target: EventTarget, type: string, listener: EventList
      return toDisposable(() => target.removeEventListener(type, listener));
  }
  
@@ -1137,7 +1178,7 @@ index b643f92..47391b5 100644
  export class Xterm {
      private disposables: IDisposable[] = [];
      private textEncoder = new TextEncoder();
-@@ -82,6 +110,7 @@
+@@ -82,6 +110,7 @@ export class Xterm {
      private pending = 0;
  
      private terminal: Terminal;
@@ -1145,7 +1186,7 @@ index b643f92..47391b5 100644
      private fitAddon = new FitAddon();
      private overlayAddon = new OverlayAddon();
      private webglAddon?: WebglAddon;
-@@ -96,13 +125,26 @@
+@@ -96,19 +125,119 @@ export class Xterm {
      private resizeOverlay = true;
      private reconnect = true;
      private doReconnect = true;
@@ -1174,7 +1215,6 @@ index b643f92..47391b5 100644
  
      dispose() {
          for (const d of this.disposables) {
-@@ -109,8 +151,93 @@
              d.dispose();
          }
          this.disposables.length = 0;
@@ -1186,8 +1226,8 @@ index b643f92..47391b5 100644
 +            clearTimeout(this.reconnectTimer);
 +            this.reconnectTimer = undefined;
 +        }
-     }
- 
++    }
++
 +    public fit() {
 +        this.fitAddon.fit();
 +    }
@@ -1215,7 +1255,7 @@ index b643f92..47391b5 100644
 +        return rows.reverse().join('').trimEnd();
 +    }
 +
-+    public insertClipboardText(value: string): string | null {
++    public insertClipboardText(value: string, submit = false): string | null {
 +        if (this.socket?.readyState !== WebSocket.OPEN) return 'Terminal disconnected.';
 +        const text = value.replace(/\r\n?/g, '\n');
 +        if (!text || text.length > 128 * 1024) return 'Paste must contain 1–131072 characters.';
@@ -1227,8 +1267,10 @@ index b643f92..47391b5 100644
 +        }
 +        const bracketed = this.terminal.modes.bracketedPasteMode;
 +        if (!bracketed && /[\n\t]/.test(text)) return 'Multiline/tab paste requires bracketed paste mode.';
-+        // Bypass one-shot toolbar modifiers and do not send a submit key.
++        // Only the explicit voice send actions may submit a bracketed paste.
++        if (submit && !bracketed) return 'Send requires bracketed paste. Insert without Enter instead.';
 +        this.sendData(bracketed ? '\x1b[200~' + text.replace(/\n/g, '\r') + '\x1b[201~' : text);
++        if (submit) this.sendData('\r');
 +        return null;
 +    }
 +
@@ -1263,15 +1305,14 @@ index b643f92..47391b5 100644
 +        if (buffer.type !== 'normal' || buffer.length <= terminal.rows) return false;
 +        terminal.scrollLines(lines);
 +        return true;
-+    }
-+
-     @bind
-     private register<T extends IDisposable>(d: T): T {
-         this.disposables.push(d);
-@@ -123,6 +250,35 @@
      }
  
      @bind
+@@ -122,6 +251,35 @@ export class Xterm {
+         this.zmodemAddon?.sendFile(files);
+     }
+ 
++    @bind
 +    public focus() {
 +        if (!shouldUseNativeTouchSelection(window)) {
 +            this.terminal?.focus();
@@ -1300,11 +1341,10 @@ index b643f92..47391b5 100644
 +        return this.nativeSelectionMode;
 +    }
 +
-+    @bind
+     @bind
      public async refreshToken() {
          try {
-             const resp = await fetch(this.options.tokenUrl);
-@@ -149,6 +305,8 @@
+@@ -149,6 +307,8 @@ export class Xterm {
      @bind
      public open(parent: HTMLElement) {
          this.terminal = new Terminal(this.options.termOptions);
@@ -1313,7 +1353,7 @@ index b643f92..47391b5 100644
          const { terminal, fitAddon, overlayAddon } = this;
          window.term = terminal as TtydTerminal;
          window.term.fit = () => {
-@@ -160,9 +318,144 @@
+@@ -160,9 +320,144 @@ export class Xterm {
          terminal.loadAddon(new WebLinksAddon());
  
          terminal.open(parent);
@@ -1458,7 +1498,7 @@ index b643f92..47391b5 100644
      @bind
      private initListeners() {
          const { terminal, fitAddon, overlayAddon, register, sendData } = this;
-@@ -173,7 +466,7 @@
+@@ -173,7 +468,7 @@ export class Xterm {
                  }
              })
          );
@@ -1467,7 +1507,7 @@ index b643f92..47391b5 100644
          register(terminal.onBinary(data => sendData(Uint8Array.from(data, v => v.charCodeAt(0)))));
          register(
              terminal.onResize(({ cols, rows }) => {
-@@ -223,7 +516,10 @@
+@@ -223,7 +518,10 @@ export class Xterm {
      @bind
      public sendData(data: string | Uint8Array) {
          const { socket, textEncoder } = this;
@@ -1479,10 +1519,11 @@ index b643f92..47391b5 100644
  
          if (typeof data === 'string') {
              const payload = new Uint8Array(data.length * 3 + 1);
-@@ -239,6 +535,42 @@
+@@ -238,6 +536,42 @@ export class Xterm {
+         }
      }
  
-     @bind
++    @bind
 +    private requestManualReconnect() {
 +        if (this.manualReconnectPending) return;
 +        if (this.socket?.readyState === WebSocket.CONNECTING || this.socket?.readyState === WebSocket.OPEN) return;
@@ -1518,11 +1559,10 @@ index b643f92..47391b5 100644
 +        if (document.visibilityState === 'visible') this.requestManualReconnect();
 +    }
 +
-+    @bind
+     @bind
      public connect() {
          this.socket = new WebSocket(this.options.wsUrl, ['tty']);
-         const { socket, register } = this;
-@@ -247,12 +579,19 @@
+@@ -247,12 +581,19 @@ export class Xterm {
          register(addEventListener(socket, 'open', this.onSocketOpen));
          register(addEventListener(socket, 'message', this.onSocketData as EventListener));
          register(addEventListener(socket, 'close', this.onSocketClose as EventListener));
@@ -1543,7 +1583,7 @@ index b643f92..47391b5 100644
  
          const { textEncoder, terminal, overlayAddon } = this;
          const msg = JSON.stringify({ AuthToken: this.token, columns: terminal.cols, rows: terminal.rows });
-@@ -274,26 +613,24 @@
+@@ -274,26 +615,24 @@ export class Xterm {
      @bind
      private onSocketClose(event: CloseEvent) {
          console.log(`[ttyd] websocket connection closed with code: ${event.code}`);
@@ -1585,7 +1625,7 @@ index b643f92..47391b5 100644
          }
      }
  
-@@ -379,7 +716,8 @@
+@@ -379,7 +718,8 @@ export class Xterm {
          for (const [key, value] of Object.entries(prefs)) {
              switch (key) {
                  case 'rendererType':
@@ -1596,10 +1636,10 @@ index b643f92..47391b5 100644
                  case 'disableLeaveAlert':
                      if (value) {
 diff --git a/html/src/style/index.scss b/html/src/style/index.scss
-index 0f9244b..c8b266c 100644
+index 0f9244b..89c9d50 100644
 --- a/html/src/style/index.scss
 +++ b/html/src/style/index.scss
-@@ -7,12 +7,185 @@ body {
+@@ -7,12 +7,199 @@ body {
  }
  
  #terminal-container {
@@ -1629,6 +1669,18 @@ index 0f9244b..c8b266c 100644
 +  font: inherit;
 +  touch-action: manipulation;
 +}
++.codex-clipboard-dialog button.voice-send {
++  background: #89b4fa;
++  color: #11111b;
++  font-weight: 600;
++}
++.codex-clipboard-dialog select {
++  font: inherit;
++  color: inherit;
++  background: #313244;
++  border-radius: 6px;
++  min-height: 34px;
++}
 +.codex-clipboard-dialog button:disabled {
 +  opacity: .45;
 +  cursor: not-allowed;
@@ -1646,6 +1698,8 @@ index 0f9244b..c8b266c 100644
 +.codex-clipboard-dialog {
 +  box-sizing: border-box;
 +  width: min(660px, 100%);
++  grid-template-columns: minmax(0, 1fr);
++  font: 15px/1.4 system-ui, sans-serif;
 +  max-height: 90%;
 +  overflow: auto;
 +  display: grid;
