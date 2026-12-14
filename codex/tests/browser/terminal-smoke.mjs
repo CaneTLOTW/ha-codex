@@ -25,9 +25,9 @@ async function run(engine, name, touch = false) {
                 stop() { fixture.stopped++; setTimeout(()=>this.onend?.(),0); }
                 abort() { fixture.aborted++; }
             }
-            fixture.emit = (text) => {
+            fixture.emit = (text, isFinal = true) => {
                 if (typeof fixture.instance?.onresult !== 'function') throw new Error('Missing speech result handler');
-                fixture.instance.onresult({results:[[{transcript:text}]]});
+                fixture.instance.onresult({results:[Object.assign([{transcript:text}], {isFinal})]});
             };
             fixture.deny = () => {
                 if (typeof fixture.instance?.onerror !== 'function') throw new Error('Missing speech error handler');
@@ -91,9 +91,9 @@ async function run(engine, name, touch = false) {
         const startRecording = dialog.getByRole('button',{name:'Start recording',exact:true});
         const status = dialog.getByRole('status');
         const transcript = dialog.getByRole('textbox',{name:'Clipboard text'});
-        await dialog.getByRole('textbox',{name:'Language'}).fill('de-DE');
-        assert.ok(await startRecording.isEnabled());
-        await startRecording.click();
+        const language = dialog.getByRole('combobox',{name:'Language'});
+        assert.equal(await language.inputValue(),'de-DE');
+        assert.ok(await language.isDisabled());
         const diagnostic = await page.evaluate(() => ({
             secure:window.isSecureContext, speech:typeof window.SpeechRecognition,
             created:window.__codexVoiceFixture.created,started:window.__codexVoiceFixture.started,
@@ -111,14 +111,46 @@ async function run(engine, name, touch = false) {
         await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Clipboard text"]')?.value==='VOICE-TEST',null,{timeout:5000});
         await page.evaluate(()=>window.__codexVoiceFixture.emit('VOICE-TEST revised'));
         await page.waitForFunction(()=>document.querySelector('textarea[aria-label="Clipboard text"]')?.value==='VOICE-TEST revised',null,{timeout:5000});
-        await dialog.getByRole('button',{name:'Stop',exact:true}).click();
+        await dialog.getByRole('button',{name:'Nur stoppen',exact:true}).click();
         await page.waitForFunction(()=>document.querySelector('[aria-label="Voice input"] [role="status"]')?.textContent.includes('Recording ended'),null,{timeout:5000});
         assert.equal(await transcript.inputValue(),'VOICE-TEST revised');
         assert.ok(await transcript.isEditable());
         await dialog.getByRole('button',{name:'Close',exact:true}).click();
+        // Intercept input locally. No synthetic speech should reach an actual shell.
+        await page.evaluate(() => {
+            const original = WebSocket.prototype.send;
+            window.__voiceWrites = [];
+            window.__restoreSocket = () => { WebSocket.prototype.send = original; };
+            WebSocket.prototype.send = function(data) {
+                if (data instanceof Uint8Array && data[0] === 48) {
+                    window.__voiceWrites.push(new TextDecoder().decode(data.slice(1)));
+                    return;
+                }
+                return original.call(this,data);
+            };
+            window.term.write('\x1b[?2004h');
+        });
+        await page.waitForFunction(()=>window.term.modes.bracketedPasteMode);
+        await bottom.getByRole('button',{name:'Voice',exact:true}).click();
+        await page.evaluate(()=>{
+            const f = window.__codexVoiceFixture;
+            f.emit('draft',false);
+            f.instance.stop = () => setTimeout(()=>{ f.emit('final'); f.instance.onend?.(); },20);
+        });
+        await dialog.getByRole('button',{name:'Beenden und senden'}).click();
+        await dialog.waitFor({state:'hidden',timeout:5000});
+        assert.deepEqual(await page.evaluate(()=>window.__voiceWrites),['\x1b[200~final\x1b[201~','\r']);
+        await bottom.getByRole('button',{name:'Voice',exact:true}).click();
+        await page.evaluate(()=>window.__codexVoiceFixture.emit('unfinished',false));
+        await dialog.getByRole('button',{name:'Beenden und senden'}).click();
+        await language.selectOption('en-GB',{timeout:5000});
+        assert.equal(await transcript.inputValue(),'unfinished');
+        assert.equal(await page.evaluate(()=>window.__voiceWrites.length),2);
+        await page.evaluate(()=>window.__restoreSocket());
+        await dialog.getByRole('button',{name:'Close',exact:true}).click();
         // Permission denied must be an explicit, recoverable error.
         await bottom.getByRole('button',{name:'Voice',exact:true}).click();
-        await startRecording.click();
+        assert.equal(await page.evaluate(()=>window.__codexVoiceFixture.instance.lang),'en-GB');
         await page.evaluate(()=>window.__codexVoiceFixture.deny());
         await page.waitForFunction(()=>document.querySelector('[aria-label="Voice input"] [role="status"]')?.textContent.includes('Microphone permission denied'),null,{timeout:5000});
         assert.ok(await startRecording.isEnabled());
