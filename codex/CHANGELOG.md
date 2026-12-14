@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0-dev.6] - 2026-12-14
+
+- Start browser dictation automatically when the microphone is clicked and provide explicit stop-and-send or stop-for-editing flows. Add a language dropdown and wait for final recognized words before direct submission; errors never auto-submit.
+- Extend terminal and browser regression coverage for asynchronous speech callbacks and the revised voice controls.
+
 ## [0.6.0-dev.5] - 2026-12-13
 
 - Remove the redundant upper terminal toolbar. Move Voice and the opt-in read-only Files browser into the existing lower controls; preserve native clipboard and direct upload, plus all existing mobile technical keys.
