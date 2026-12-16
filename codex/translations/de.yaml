@@ -1,4 +1,44 @@
 configuration:
+  terminal_statusline:
+    name: Terminal-Statuszeile
+    description: >-
+      compact: Modell, Kontext, Kontingent, Tokens; extended: zusätzlich Aufgabenfortschritt, Agentenstatus und verfügbare Verbrauchsschätzungen; native: keine App-Vorgabe. Eigene Codex-Einstellungen haben Vorrang.
+  voice_stt_provider:
+    name: Home-Assistant-STT-Anbieter
+    description: >-
+      Optional: z. B. stt.faster_whisper. Leer deaktiviert HA-STT. Audio wird erst auf ausdrückliche Aufnahme und Transkription an diesen Anbieter gesendet; Anbieter kann cloudbasiert sein.
+  workspace_explorer_enabled:
+    name: Datei-Explorer aktivieren
+    description: >-
+      Optionaler lesender Zugriff auf custom_components und www über die vorhandene Ingress-Verbindung. Kein zusätzlicher Netzwerkport.
+  visual_qa_setup:
+    name: Puppet-Einrichtung
+    description: >-
+      manual: Host selbst konfigurieren; detect: vorhandenes Puppet erkennen; assisted: zusätzlich Installationslink anbieten. Kein automatischer Start.
+  visual_qa_reviewer:
+    name: Prüfmodell
+    description: >-
+      Modell für die separate Visual-QA-Agentenrolle; Verfügbarkeit vom Konto abhängig.
+  visual_qa_effort:
+    name: Prüfaufwand
+    description: >-
+      Thinking Effort der Prüfrolle.
+  visual_qa_profile:
+    name: Prüfprofil
+    description: >-
+      economy: PC/Mobil; standard: PC/Tablet/Mobil; intensive: zusätzlich 320px.
+  visual_qa_escalate:
+    name: Modell-Eskalation erlauben
+    description: >-
+      Bei unklarem Befund einmalige stärkere Prüfung erlauben, sonst Rückfrage.
+  visual_qa_policy:
+    name: Visuelle Abnahmerichtlinie
+    description: >-
+      auto: bei Dashboard-/Frontend-Änderungen; manual: auf Anforderung; disabled: deaktiviert. Erfordert separat autorisiertes Screenshot-Backend.
+  visual_qa_puppet_host:
+    name: Interner Puppet-Hostname
+    description: >-
+      Optional. Installiere Puppet aus balloob/home-assistant-addons und konfiguriere dort einen HA-Token. Interner Hostname, z. B. 0f1cc410-puppet; kein URL, Port oder Token. Kein automatischer Installations- oder Neustartvorgang.
   enable_mcp:
     name: Home-Assistant-MCP aktivieren
     description: >-

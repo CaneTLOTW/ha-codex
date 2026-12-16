@@ -8,6 +8,10 @@ Run OpenAI Codex from the Home Assistant sidebar with a maintained, image-pinned
 
 This repository publishes one Home Assistant App: **Codex**. It provides a browser terminal inside Home Assistant, starts in the Home Assistant configuration directory, and can connect Codex to Home Assistant and additional services through MCP.
 
+## Stable 0.6.0 — voice and terminal workflow
+
+Click the microphone in the lower terminal toolbar for browser dictation over HTTPS. Stop and send explicitly or stop to review/edit the text. Existing clipboard, direct upload and mobile technical keys remain. Optional read-only workspace explorer, Home Assistant STT and guided Visual QA are configured separately; no extra browser installation is performed automatically. The native Codex status footer remains the default. See [App documentation](codex/DOCS.md) and [changelog](codex/CHANGELOG.md).
+
 ## Stable 0.5.4 — private workspace protection
 
 Startup grants now preserve owner-private directories and descendants, including direct targets and symlinks. No automatic repair of existing permissions; use a deliberately shared workspace for Codex access. See [private workspace acceptance](docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).

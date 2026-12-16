@@ -13,8 +13,8 @@ theme="$(jq -r '.terminal_theme // "dark"' /data/options.json)"
 session_persist="$(jq -r '.session_persistence // false' /data/options.json)"
 remote_control_enabled="$(jq -r '.remote_control_enabled // false' /data/options.json)"
 file_transfer_enabled="$(jq -r '.file_transfer_enabled // false' /data/options.json)"
-clipboard_image_paste="$(jq -r '.clipboard_image_paste // true' /data/options.json)"
-direct_file_upload="$(jq -r '.direct_file_upload // true' /data/options.json)"
+clipboard_image_paste="$(jq -r 'if has("clipboard_image_paste") then .clipboard_image_paste else true end' /data/options.json)"
+direct_file_upload="$(jq -r 'if has("direct_file_upload") then .direct_file_upload else true end' /data/options.json)"
 app_configs_visibility="$(jq -r '.app_configs_visibility // "hidden_from_guidance"' /data/options.json)"
 work_dir="$(jq -r '.working_directory // "/homeassistant"' /data/options.json)"
 enable_mcp="$(jq -r '.enable_mcp' /data/options.json)"
@@ -137,6 +137,13 @@ chmod 644 "$CODEX_MANAGED_ROOT/addons-access"
 chown 0:0 "$CODEX_MCP_CONFIG"
 chown 22000:0 "$CODEX_MCP_ENVIRONMENT"
 chmod 644 "$CODEX_MCP_CONFIG"
+
+# Native Codex footer presets, independent of the model and permissions.
+statusline_mode="$(jq -r '.terminal_statusline // "native"' /data/options.json)"
+case "$statusline_mode" in compact|extended|native) ;; *) statusline_mode=native ;; esac
+jq -n --arg mode "$statusline_mode" '{mode:$mode}' > "$CODEX_MANAGED_ROOT/terminal-statusline.json"
+chown 0:0 "$CODEX_MANAGED_ROOT/terminal-statusline.json"
+chmod 644 "$CODEX_MANAGED_ROOT/terminal-statusline.json"
 chmod 600 "$CODEX_MCP_ENVIRONMENT"
 
 if [[ -d /homeassistant/.codex-home && ! -d "$CODEX_STATE_ROOT/legacy-global-home" ]]; then
@@ -162,6 +169,14 @@ fi
 printf '%s' "${SUPERVISOR_TOKEN:-}" > "$CODEX_SUPERVISOR_TOKEN_FILE"
 chmod 600 "$CODEX_SUPERVISOR_TOKEN_FILE"
 unset SUPERVISOR_TOKEN
+
+# Root startup performs optional read-only discovery, then drops to normal session behavior.
+# Failure must never block the terminal or retain stale automatic policy.
+if ! /usr/local/bin/codex-visual-config; then
+  echo '[WARN] Visual QA setup unavailable; automatic review disabled.' >&2
+  rm -f "$CODEX_MANAGED_ROOT/visual-qa.json" "$CODEX_MANAGED_ROOT/visual-qa-role.toml"
+fi
+visual_qa_policy="$(jq -r '.policy // "disabled"' "$CODEX_MANAGED_ROOT/visual-qa.json" 2>/dev/null || echo disabled)"
 
 echo "[INFO] Using image-installed Codex CLI: $(codex --version 2>/dev/null || echo unknown)"
 echo "[INFO] /addons access: ${addons_access}; effective Codex access: ${codex_permissions}"
@@ -252,6 +267,59 @@ ha-readonly core logs 2>&1 | grep -iE "(error|exception)"
 tail -100 /homeassistant/home-assistant.log
 ```
 EOF_AGENTS
+
+if [[ "$visual_qa_policy" != "disabled" ]]; then
+  cat >> "$CODEX_MANAGED_ROOT/AGENTS.md" <<'EOF_VISUAL_QA'
+## Home Assistant Visual QA
+
+The bundled read-only `codex-visual-qa status` command reports the configured
+Puppet screenshot backend. It does not install browsers or alter HA.
+If an explicitly authorized screenshot MCP is already available, it can also
+be used. Do not register an unknown server or extract credentials.
+Verify the actual dashboard/view path with HA MCP before requesting capture.
+For example: `codex-visual-qa capture /dashboard/view /another/view` produces
+private temporary JPEGs using the selected economy/standard/intensive profile.
+One batch accepts at most three distinct affected views (maximum 12 captures);
+if more are relevant, explicitly report or split them, never omit silently.
+Use `--profile narrow` for 320x640, or repeat --profile to choose a matrix.
+Use the configured native agent role `ha_visual_qa` for image review (model and
+reasoning effort are managed separately from the main agent). Read the policy
+from `codex-visual-qa status`. Spawn ONE reviewer for the complete batch with
+only screenshot paths, expected changes and acceptance criteria; no full-history
+fork. Have it open every image with `view_image` and return compact per-view
+verdicts. Do not duplicate image review in the parent when the reviewer succeeds.
+If the role/model or vision is unavailable, or agent thread limit is reached,
+report BLOCKED/PARTIAL. Do not silently use the stronger parent model. Escalate
+only if configured, at most once and only for unclear failed views; otherwise
+ask the operator. Report actual model and available thread usage; never estimate
+exact tokens from image count. Delete private captures after reviewer finishes.
+A JPEG or HTTP success alone is NOT visual acceptance. Use PASS/PARTIAL/
+FAIL/BLOCKED with observed details, deployed version and commit. Capture
+only after separately authorized deployment; do not install or restart
+anything solely for screenshots. No theme changes, public screenshot
+uploads or network/sandbox bypass. Delete temporary outputs after
+inspection unless the operator explicitly wants private retention.
+If Puppet is missing, status gives setup guidance; report BLOCKED, never
+claim a screenshot pass. Static and functional/data tests remain separate.
+Puppet Chromium viewports do not prove Safari/Android Companion behavior.
+EOF_VISUAL_QA
+  if [[ "$visual_qa_policy" == "auto" ]]; then
+    cat >> "$CODEX_MANAGED_ROOT/AGENTS.md" <<'EOF_VISUAL_QA_AUTO'
+With automatic Visual QA enabled, dashboard/Lovelace/frontend/responsive
+changes affecting rendered output require visual checks once per acceptance batch
+when the affected runtime is accessible and deployment was authorized. Skip docs
+and backend-only changes with no UI impact. Review only affected views, reuse
+already reviewed identical captures within that batch, and repeat only failed or
+changed views after a fix. Limit each view to one follow-up capture per batch;
+report unresolved issues rather than loop. No unattended model escalation unless
+enabled. Do not treat this policy as permission to deploy or mutate HA.
+If not yet deployed, record the visual gate as pending rather than changing
+runtime. Run status yourself before concluding that screenshots are unavailable.
+EOF_VISUAL_QA_AUTO
+  else
+    printf '\nVisual QA is in manual mode: perform capture when the operator requests it.\n' >> "$CODEX_MANAGED_ROOT/AGENTS.md"
+  fi
+fi
 
 # A read-only bind mount is always installed in this Developer image. The
 # preference below controls instructions only, never filesystem privileges.
@@ -351,23 +419,89 @@ ttyd_args=(
   /usr/local/bin/codex-session
 )
 
-# Keep the existing ttyd-as-main-process behavior while disabled.
-if [[ "$remote_control_enabled" != "true" ]]; then
+# Optional workspace browser, strictly unprivileged and no TCP listener.
+# Fresh private socket path avoids stale or attacker-chosen endpoints.
+workspace_pid=""
+workspace_dir=""
+unset CODEX_WORKSPACE_SOCKET CODEX_STT_SOCKET
+stt_pid=""
+stt_dir=""
+workspace_enabled="$(jq -r '.workspace_explorer_enabled == true' /data/options.json)"
+if [[ "$workspace_enabled" == "true" ]]; then
+  workspace_dir="$(mktemp -d /tmp/codex-workspace.XXXXXXXX)"
+  chown 22000:0 "$workspace_dir"
+  chmod 700 "$workspace_dir"
+  export CODEX_WORKSPACE_SOCKET="$workspace_dir/socket"
+  su-exec 22000:0 env -i PATH=/usr/local/bin:/usr/bin:/bin \
+    /usr/local/bin/python3 -I /usr/local/bin/codex-workspace-server "$CODEX_WORKSPACE_SOCKET" &
+  workspace_pid=$!
+  for _ in {1..20}; do
+    [[ -S "$CODEX_WORKSPACE_SOCKET" ]] && break
+    kill -0 "$workspace_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [[ ! -S "$CODEX_WORKSPACE_SOCKET" ]]; then
+    echo '[WARN] Workspace explorer unavailable; terminal remains enabled.' >&2
+    kill "$workspace_pid" 2>/dev/null || true
+    wait "$workspace_pid" 2>/dev/null || true
+    workspace_pid=""
+    unset CODEX_WORKSPACE_SOCKET
+    rm -rf -- "$workspace_dir"
+    workspace_dir=""
+  fi
+fi
+# Configured provider only; root-private broker holds the existing token,
+# not the browser, terminal user or unprivileged workspace service.
+voice_provider="$(jq -r '.voice_stt_provider // ""' /data/options.json)"
+if [[ "$voice_provider" =~ ^(stt\.)?[a-z0-9_]{1,128}$ && -s "$CODEX_SUPERVISOR_TOKEN_FILE" ]]; then
+  stt_dir="$(mktemp -d /tmp/codex/stt.XXXXXXXX)"
+  chmod 700 "$stt_dir"
+  export CODEX_STT_SOCKET="$stt_dir/socket"
+  env -i PATH=/usr/local/bin:/usr/bin:/bin /usr/local/bin/python3 -I /usr/local/bin/codex-stt-server "$CODEX_STT_SOCKET" &
+  stt_pid=$!
+  for _ in {1..20}; do
+    [[ -S "$CODEX_STT_SOCKET" ]] && break
+    kill -0 "$stt_pid" 2>/dev/null || break
+    sleep 0.05
+  done
+  if [[ ! -S "$CODEX_STT_SOCKET" ]]; then
+    echo '[WARN] HA STT unavailable; browser dictation remains enabled.' >&2
+    kill "$stt_pid" 2>/dev/null || true
+    wait "$stt_pid" 2>/dev/null || true
+    stt_pid=""
+    unset CODEX_STT_SOCKET
+    rm -rf -- "$stt_dir"
+    stt_dir=""
+  fi
+fi
+ttyd_args=(-t "enableCodexWorkspace=$(if [[ -n "$workspace_pid" ]]; then echo true; else echo false; fi)" "${ttyd_args[@]}")
+ttyd_args=(-t "enableCodexHAStt=$(if [[ -n "$stt_pid" ]]; then echo true; else echo false; fi)" "${ttyd_args[@]}")
+
+# Keep the existing ttyd-as-main-process behavior while both optional services are disabled.
+if [[ "$remote_control_enabled" != "true" && -z "$workspace_pid" && -z "$stt_pid" ]]; then
   exec ttyd "${ttyd_args[@]}"
 fi
 
 # With Remote Control enabled, supervise both processes. ttyd controls the
 # App lifetime; the optional remote-control sidecar can fail independently.
-/usr/local/bin/codex-remote-control &
-remote_control_pid=$!
+remote_control_pid=""
+if [[ "$remote_control_enabled" == "true" ]]; then
+  /usr/local/bin/codex-remote-control &
+  remote_control_pid=$!
+fi
 ttyd "${ttyd_args[@]}" &
 ttyd_pid=$!
 
 stop_children() {
   trap - TERM INT HUP
-  kill -TERM "$remote_control_pid" "$ttyd_pid" 2>/dev/null || true
-  wait "$remote_control_pid" 2>/dev/null || true
-  wait "$ttyd_pid" 2>/dev/null || true
+  for pid in "$remote_control_pid" "$workspace_pid" "$stt_pid" "$ttyd_pid"; do
+    [[ -n "$pid" ]] && kill -TERM "$pid" 2>/dev/null || true
+  done
+  for pid in "$remote_control_pid" "$workspace_pid" "$stt_pid" "$ttyd_pid"; do
+    [[ -n "$pid" ]] && wait "$pid" 2>/dev/null || true
+  done
+  [[ -n "$workspace_dir" ]] && rm -rf -- "$workspace_dir" || true
+  [[ -n "$stt_dir" ]] && rm -rf -- "$stt_dir" || true
 }
 trap 'stop_children; exit 143' TERM INT HUP
 ttyd_status=0

@@ -2,6 +2,19 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.0] - 2026-12-16
+
+### Terminal and voice
+- Promote the owner-accepted Developer 0.6.0-dev.6 terminal UX: continuous mobile scrolling, existing native selection and direct upload, compact lower microphone button, and optional read-only Files browser with bounded previews/recent files/Git diff.
+- Browser speech starts on explicit microphone click. Stop-and-send waits for final recognition; stop-for-editing and insert without Enter remain available. No automatic submission on recognition failure or incomplete results. HTTPS is recommended for microphone access; HTTP browser support is not guaranteed. Optional HA STT requires a configured provider and microphone access.
+- Native Codex footer is the default; optional compact/extended presets preserve user-managed statusline settings. Use native /agents and /subagents.
+
+### Optional visual QA and safeguards
+- Guided or explicitly selected read-only Puppet discovery, bounded screenshots, separate configurable reviewer, manual policy by default; no unattended browser installation or port changes.
+- Workspace explorer is off by default; HA STT is unconfigured by default; private local brokers share the existing authenticated terminal connection, with bounded operations and no arbitrary proxy or new listener.
+- Preserve Stable identity, auto boot, persistent state, existing settings, read-only App configuration mount and private workspace protection. Retain the current Stable Codex CLI 0.178.0 and model catalog; no CLI downgrade.
+- Developer CI passed both architectures and five browser profiles. Owner confirmed Beta browser speech works over HTTPS on 2026-12-16. HA STT, physical-device coverage, managed reviewer invocation and historical-dialog recovery remain separately tracked; this is not a claim of full runtime acceptance on every client.
+
 ## [0.5.11] - 2026-12-16
 
 ### Changed

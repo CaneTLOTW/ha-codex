@@ -175,18 +175,22 @@ def apply(root: Path) -> None:
         if (!image) return;
         event.preventDefault();
         event.stopImmediatePropagation();
+        await this.pasteClipboardImage(image);
+    }
 
+    public async pasteClipboardImage(image: Blob): Promise<boolean> {
+        if (!this.imagePasteEnabled) return false;
         if (this.imagePastePending) {
             this.overlayAddon.showOverlay('Screenshot transfer already running', 1500);
-            return;
+            return false;
         }
         if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
             this.overlayAddon.showOverlay('Terminal disconnected - retry paste', 1800);
-            return;
+            return false;
         }
         if (image.size < 33 || image.size > 10 * 1024 * 1024) {
             this.overlayAddon.showOverlay('Screenshot must be PNG <= 10 MiB', 2000);
-            return;
+            return false;
         }
 
         this.imagePastePending = true;
@@ -196,21 +200,23 @@ def apply(root: Path) -> None:
             const bytes = new Uint8Array(await image.arrayBuffer());
             if (socket !== this.socket || socket.readyState !== WebSocket.OPEN) {
                 this.imagePastePending = false;
-                return;
+                return false;
             }
             const magic = [137, 80, 78, 71, 13, 10, 26, 10];
             if (!magic.every((byte, i) => bytes[i] === byte)) {
                 this.imagePastePending = false;
                 this.overlayAddon.showOverlay('Clipboard image is not PNG', 1600);
-                return;
+                return false;
             }
             const payload = new Uint8Array(bytes.length + 1);
             payload[0] = Command.IMAGE_PASTE_REQUEST.charCodeAt(0);
             payload.set(bytes, 1);
             socket.send(payload);
+            return true;
         } catch (_error) {
             this.imagePastePending = false;
             this.overlayAddon.showOverlay('Could not read clipboard image', 2000);
+            return false;
         }
     }
 

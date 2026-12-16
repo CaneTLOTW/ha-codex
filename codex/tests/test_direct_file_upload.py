@@ -1,4 +1,4 @@
-"""Stable 0.5.4 direct mobile picker and private transport regressions."""
+"""Stable direct mobile picker and private transport regressions."""
 import shutil
 import subprocess
 import unittest
@@ -17,7 +17,7 @@ DOCKER = ROOT / "Dockerfile"
 class DirectFileUploadTests(unittest.TestCase):
     def test_developer_only_gate_and_multi_language_controls(self):
         config = yaml.safe_load(CONFIG.read_text())
-        self.assertEqual(config["version"], "0.5.4")
+        self.assertRegex(config["version"], r"^\d+\.\d+\.\d+$")
         self.assertEqual(config["name"], "Codex")
         self.assertIs(config["options"]["direct_file_upload"], True)
         self.assertEqual(config["schema"]["direct_file_upload"], "bool")
@@ -25,6 +25,8 @@ class DirectFileUploadTests(unittest.TestCase):
         start = START.read_text()
         self.assertIn('CODEX_FILE_UPLOAD_ENABLED="$direct_file_upload"', start)
         self.assertIn("enableCodexFileUpload=", start)
+        self.assertIn('if has("direct_file_upload") then .direct_file_upload else true end', start)
+        self.assertNotIn(".direct_file_upload // true", start)
         for name in ("de.yaml", "en.yaml", "es.yaml", "pt-BR.yaml"):
             translations = yaml.safe_load((ROOT / "translations" / name).read_text())
             self.assertIn("direct_file_upload", translations["configuration"])
@@ -90,7 +92,9 @@ class DirectFileUploadTests(unittest.TestCase):
         self.assertNotIn("codex-upload-mobile-actions", source)
         self.assertNotIn("<Fragment>", source)
         self.assertIn("uploadOpen: !this.touchControls", source)
-        self.assertIn("uploadEnabled && !this.touchControls", source)
+        self.assertIn("uploadEnabled && uploadOpen", source)
+        self.assertIn("grid-template-columns: repeat(9, minmax(0, 1fr))", source)
+        self.assertIn("grid-row: 1 / span 2", source)
 
         self.assertIn("mobileKeys.slice(2, 7).map(this.renderMobileKey)", source)
         self.assertIn("mobileKeys.slice(0, 2).map(this.renderMobileKey)", source)

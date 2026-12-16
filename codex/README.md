@@ -4,15 +4,29 @@ Codex App puts the OpenAI Codex CLI inside Home Assistant so you can inspect, ed
 
 For the Home Assistant App documentation shown in the App UI, see [DOCS.md](DOCS.md).
 
-## What's new in Stable 0.5.3
+## Stable 0.6.0 — terminal, voice and optional Visual QA
 
-Stable 0.5.3 adds a dedicated **Lovelace resource-management MCP** alongside the existing Home Assistant MCP. With `enable_mcp: true` (the default), Codex can list local dashboard resources, preview and confirm registration/update or deletion, verify the result and explicitly roll back targeted resource metadata. This is particularly useful for deploying custom dashboard JavaScript cards without editing Home Assistant's internal storage or restarting Core.
+- Click the microphone in the existing lower toolbar to start browser speech; use HTTPS and grant microphone access. Stop and send explicitly, or stop to edit the transcript before inserting. On unsupported browsers, use the editable field with OS dictation. Plain LAN HTTP does not guarantee microphone APIs. Browser speech may use an external service.
+- Configure `voice_stt_provider` only if a Home Assistant speech-to-text provider is available. HA STT requires microphone access as well, and is not enabled by default.
+- Existing native clipboard and direct uploads remain. Mobile uses continuous touch scrolling; the lower toolbar retains the existing technical keys plus Voice. Use Sel for intentional native selection.
+- `workspace_explorer_enabled` (default false) exposes a read-only Files dialog for permitted source roots, recent files, previews and per-file HEAD diff; it is not a general file manager or content-secret scanner.
+- `terminal_statusline: native` preserves the Codex footer. Compact/extended are optional; custom user presets take precedence. Agent visibility uses native /agents and /subagents.
+- Visual QA defaults to manual. Configure an existing authorized Puppet internal hostname and use `codex-visual-qa status` / `codex-visual-qa capture /dashboard/view`. Review actual screenshots. Optional guided setup and dedicated reviewer are configurable; no automatic Puppet installation or changes to its port mappings.
+- Stable retains the Codex name, slug, auto boot and access settings, with CLI 0.178.0. Operator-confirmed Beta speech over HTTPS and automated browser tests are not full real-device or HA-STT coverage. See [development history and acceptance limits](../docs/TERMINAL_UX_060.md).
+
+## Private workspace protection
+
+Existing private workspace grants do not widen owner-private directories. See [acceptance checklist](../docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).
+
+## Features introduced in Stable 0.5.3
+
+The 0.5.3 feature set adds a dedicated **Lovelace resource-management MCP** alongside the existing Home Assistant MCP. With `enable_mcp: true` (the default), Codex can list local dashboard resources, preview and confirm registration/update or deletion, verify the result and explicitly roll back targeted resource metadata. This is particularly useful for deploying custom dashboard JavaScript cards without editing Home Assistant's internal storage or restarting Core.
 
 The four tools are `ha_config_list_dashboard_resources`, `ha_config_set_dashboard_resource`, `ha_config_delete_dashboard_resource` and `ha_config_rollback_dashboard_resource`. Assets must already be installed under `/homeassistant/www`; registrations use release and SHA-256 versioning, preserve existing resource IDs on update, reject duplicate paths and protect HACS/community resources from mutation. Changes require a same-session, single-use preview confirmation within 120 seconds and explicit operator approval. Targeted backups are private; restoring deleted metadata can allocate a new ID, and restoring old asset bytes is a separate step.
 
 **Safety boundary:** the Supervisor token stays outside the interactive shell, and the helper cannot guarantee atomic changes across independent HA clients. Pause other resource writers (including the other Codex App), keep the asset unchanged during the operation, and stop on uncertain results or conflicts; never automatically retry or compensate.
 
-See [Lovelace resource deployment](docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) for exact operation and rollback instructions. Codex CLI remains 0.172.0. The 0.5.1 terminal improvements remain available:
+See [Lovelace resource deployment](docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) for exact operation and rollback instructions. The resource-management workflow remains unchanged. The 0.5.1 terminal improvements remain available:
 
 
 **Paste screenshots directly into running Codex with Ctrl+V.** After taking a Windows screenshot (for example with Win+Shift+S), press Ctrl+V in the Home Assistant terminal and see an image attachment like `[Image #1]`. Codex can read the actual screenshot without exiting to the shell, running an upload command, or manually saving an intermediate file. Ordinary text paste remains supported.
