@@ -1,4 +1,44 @@
 configuration:
+  terminal_statusline:
+    name: Linha de status do terminal
+    description: >-
+      compact: modelo, contexto, cota e tokens; extended: progresso, estado e estimativas disponíveis; native: sem predefinição do App. Configurações do usuário têm prioridade.
+  voice_stt_provider:
+    name: Provedor STT do Home Assistant
+    description: >-
+      Opcional, ex. stt.faster_whisper. Vazio desativa HA STT. Áudio enviado apenas após gravação e transcrição explícitas; o provedor pode usar nuvem.
+  workspace_explorer_enabled:
+    name: Ativar explorador de arquivos
+    description: >-
+      Acesso opcional somente leitura a custom_components e www pelo Ingress. Sem porta adicional.
+  visual_qa_setup:
+    name: Configuração do Puppet
+    description: >-
+      manual: configurar host; detect: detectar Puppet; assisted: link de instalação. Sem início automático.
+  visual_qa_reviewer:
+    name: Modelo de revisão
+    description: >-
+      Modelo do agente Visual QA, sujeito à disponibilidade.
+  visual_qa_effort:
+    name: Esforço de revisão
+    description: >-
+      Esforço de raciocínio do agente.
+  visual_qa_profile:
+    name: Perfil de revisão
+    description: >-
+      economy: PC/celular; standard: PC/tablet/celular; intensive: também 320px.
+  visual_qa_escalate:
+    name: Permitir escalonamento de modelo
+    description: >-
+      Permitir uma revisão mais forte se houver dúvida; caso contrário, perguntar.
+  visual_qa_policy:
+    name: Política de validação visual
+    description: >-
+      auto: para alterações no painel/interface; manual: sob solicitação; disabled: desativada. Requer um mecanismo de captura autorizado.
+  visual_qa_puppet_host:
+    name: Nome de host interno do Puppet
+    description: >-
+      Opcional. Instale o Puppet de balloob/home-assistant-addons e configure o token do HA nele. Nome interno, ex. 0f1cc410-puppet; sem URL, porta ou token. Sem instalação ou reinício automático.
   enable_mcp:
     name: Habilitar MCP do Home Assistant
     description: >-

@@ -4,15 +4,29 @@ Codex App puts the OpenAI Codex CLI inside Home Assistant so you can inspect, ed
 
 For the Home Assistant App documentation shown in the App UI, see [DOCS.md](DOCS.md).
 
-## What's new in Stable 0.5.3
+## Stable 0.6.0 — terminal, voice and optional Visual QA
 
-Stable 0.5.3 adds a dedicated **Lovelace resource-management MCP** alongside the existing Home Assistant MCP. With `enable_mcp: true` (the default), Codex can list local dashboard resources, preview and confirm registration/update or deletion, verify the result and explicitly roll back targeted resource metadata. This is particularly useful for deploying custom dashboard JavaScript cards without editing Home Assistant's internal storage or restarting Core.
+- Click the microphone in the existing lower toolbar to start browser speech; use HTTPS and grant microphone access. Stop and send explicitly, or stop to edit the transcript before inserting. On unsupported browsers, use the editable field with OS dictation. Plain LAN HTTP does not guarantee microphone APIs. Browser speech may use an external service.
+- Configure `voice_stt_provider` only if a Home Assistant speech-to-text provider is available. HA STT requires microphone access as well, and is not enabled by default.
+- Existing native clipboard and direct uploads remain. Mobile uses continuous touch scrolling; the lower toolbar retains the existing technical keys plus Voice. Use Sel for intentional native selection.
+- `workspace_explorer_enabled` (default false) exposes a read-only Files dialog for permitted source roots, recent files, previews and per-file HEAD diff; it is not a general file manager or content-secret scanner.
+- `terminal_statusline: native` preserves the Codex footer. Compact/extended are optional; custom user presets take precedence. Agent visibility uses native /agents and /subagents.
+- Visual QA defaults to manual. Configure an existing authorized Puppet internal hostname and use `codex-visual-qa status` / `codex-visual-qa capture /dashboard/view`. Review actual screenshots. Optional guided setup and dedicated reviewer are configurable; no automatic Puppet installation or changes to its port mappings.
+- Stable retains the Codex name, slug, auto boot and access settings, with CLI 0.178.0. Operator-confirmed Beta speech over HTTPS and automated browser tests are not full real-device or HA-STT coverage. See [development history and acceptance limits](../docs/TERMINAL_UX_060.md).
+
+## Private workspace protection
+
+Existing private workspace grants do not widen owner-private directories. See [acceptance checklist](../docs/PRIVATE_WORKSPACE_ACCEPTANCE.md).
+
+## Features introduced in Stable 0.5.3
+
+The 0.5.3 feature set adds a dedicated **Lovelace resource-management MCP** alongside the existing Home Assistant MCP. With `enable_mcp: true` (the default), Codex can list local dashboard resources, preview and confirm registration/update or deletion, verify the result and explicitly roll back targeted resource metadata. This is particularly useful for deploying custom dashboard JavaScript cards without editing Home Assistant's internal storage or restarting Core.
 
 The four tools are `ha_config_list_dashboard_resources`, `ha_config_set_dashboard_resource`, `ha_config_delete_dashboard_resource` and `ha_config_rollback_dashboard_resource`. Assets must already be installed under `/homeassistant/www`; registrations use release and SHA-256 versioning, preserve existing resource IDs on update, reject duplicate paths and protect HACS/community resources from mutation. Changes require a same-session, single-use preview confirmation within 120 seconds and explicit operator approval. Targeted backups are private; restoring deleted metadata can allocate a new ID, and restoring old asset bytes is a separate step.
 
 **Safety boundary:** the Supervisor token stays outside the interactive shell, and the helper cannot guarantee atomic changes across independent HA clients. Pause other resource writers (including the other Codex App), keep the asset unchanged during the operation, and stop on uncertain results or conflicts; never automatically retry or compensate.
 
-See [Lovelace resource deployment](docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) for exact operation and rollback instructions. Codex CLI remains 0.172.0. The 0.5.1 terminal improvements remain available:
+See [Lovelace resource deployment](docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) for exact operation and rollback instructions. The resource-management workflow remains unchanged. The 0.5.1 terminal improvements remain available:
 
 
 **Paste screenshots directly into running Codex with Ctrl+V.** After taking a Windows screenshot (for example with Win+Shift+S), press Ctrl+V in the Home Assistant terminal and see an image attachment like `[Image #1]`. Codex can read the actual screenshot without exiting to the shell, running an upload command, or manually saving an intermediate file. Ordinary text paste remains supported.
@@ -98,7 +112,7 @@ Desktop and touch/mobile interaction are intentionally isolated from each other.
 | Input | Physical keyboard and standard ttyd/xterm input | iOS software keyboard plus fixed touch controls |
 | Selection | Plain left-drag uses xterm/browser selection | Turn on `Sel`, then use native long-press/drag selection |
 | Copy/Paste | Native browser/OS context menu and standard terminal shortcuts | Native iOS Copy/Paste while `Sel` is active |
-| History | Mouse wheel / terminal scrollback | With `Sel` off: stepwise vertical swipe. `PgUp` / `PgDn` remain available even while `Sel` is active. |
+| History | Mouse wheel / terminal scrollback | With `Sel` off: continuous vertical swipe scrolling in terminal rows. `PgUp` / `PgDn` remain available even while `Sel` is active. |
 | Mouse/application input | Normal desktop path; Alt can leave application mouse handling untouched | Not used for the touch toolbar path |
 | Context menu | Browser/Windows context menu remains available | Native iOS selection callout while `Sel` is active |
 | Software keyboard | Not applicable | `Kbd↑` opens and `Kbd↓` hides it |
@@ -108,14 +122,15 @@ Desktop and touch/mobile interaction are intentionally isolated from each other.
 
 <img width="360" alt="Codex terminal on iOS with mobile controls and software-keyboard avoidance" src="../docs/assets/ios-keyboard-avoidance-0.4.8.webp" />
 
-*Anonymized stable `0.4.8` runtime screenshot. The software keyboard is open while the terminal prompt and two-row toolbar remain visible above it.*
+*Historical stable `0.4.8` runtime screenshot showing keyboard avoidance. It predates the Voice and optional Files controls in `0.6.0`.*
 
-The toolbar is a fixed two-row grid:
+The current toolbar keeps the existing eight key positions in each row and adds a ninth column:
 
-```text
-Enter  ←    ↓     ↑     →      Sel   PgUp  Kbd↑
-Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
-```
+| Toolbar area | Controls |
+| --- | --- |
+| Upper row, first eight columns | `Enter`, `←`, `↓`, `↑`, `→`, `Sel`, `PgUp`, `Kbd↑` |
+| Lower row, first eight columns | `Esc`, `Tab`, `Ctrl`, `Alt`, `Shift`, `📎`, `PgDn`, `Kbd↓` |
+| Ninth column | Voice spans both rows by default. With `workspace_explorer_enabled`, Voice sits above Files. |
 
 | Control | Detailed behavior |
 | --- | --- |
@@ -131,13 +146,15 @@ Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
 | `📎` | Opens the native iOS Photos/Camera/Files picker directly in one tap; no extra upload panel. |
 | `Kbd↑` | Focuses xterm's helper input and explicitly opens the iOS software keyboard. It does not change `Sel` mode. |
 | `Kbd↓` | Blurs terminal input, hides the iOS software keyboard, removes the temporary keyboard-avoidance height and refits the terminal to full size. |
-| Vertical swipe | Available with `Sel` off. History movement is gesture/step based: the terminal updates after the finger movement rather than tracking the finger continuously like native live scrolling. |
+| `Voice` | Opens voice input. In browser mode, dictation starts when supported; stop to edit or choose Stop and send. |
+| `Files` (optional) | Opens the read-only workspace explorer when `workspace_explorer_enabled` is enabled. |
+| Vertical swipe | Available with `Sel` off. History follows vertical finger movement in terminal rows. |
 
 ### iOS selection and history navigation
 
 `Sel` deliberately trades normal touch scrolling for native iOS text selection. While `Sel` is active, long-press/drag terminal output to select text and use native Copy/Paste. To move through history without leaving selection mode, use `PgUp` / `PgDn`. To scroll with a finger, turn `Sel` off first.
 
-Finger scrolling in normal mobile mode is usable but not native-style continuous live scrolling. The movement is interpreted as a gesture and the terminal history advances in corresponding steps after the movement.
+Finger scrolling in normal mobile mode updates history continuously during vertical movement in terminal-row increments. Horizontal and multi-touch gestures remain separate.
 
 ### iOS software-keyboard avoidance
 
@@ -145,11 +162,11 @@ When xterm's input is focused and the iOS visual viewport shrinks by the softwar
 
 When the keyboard closes, or `Kbd↓` explicitly blurs terminal input, the temporary inline height is removed and xterm is fitted back to the normal Home Assistant ingress viewport. This path does not toggle `Sel`, does not alter Paste handling, and is not enabled for desktop clients.
 
-The complete touch toolbar, native iOS selection/copy/paste path, keyboard show/hide controls, keyboard avoidance and final mobile layout were accepted on-device on iPhone for stable `0.4.8`. Desktop regression acceptance confirmed that wheel scrolling, mouse selection, clipboard/context-menu behavior and normal desktop input remain intact.
+The earlier touch toolbar, native iOS selection/copy/paste path, keyboard show/hide controls and keyboard avoidance were accepted on-device on iPhone for stable `0.4.8`. Desktop regression acceptance confirmed that wheel scrolling, mouse selection, clipboard/context-menu behavior and normal desktop input remained intact. The `0.6.0` changes have a separate [acceptance record](../docs/TERMINAL_UX_060.md).
 
 ### Android status
 
-The toolbar itself uses generic pointer/touch events and the paging/swipe path is not gated to Apple devices. Toolbar buttons, modifiers, page navigation, keyboard show/hide, swipe paging and tmux integration are therefore **expected to work on Android**, but this has not yet been verified on a real Android Home Assistant Companion/browser runtime.
+The toolbar itself uses generic pointer/touch events and the scrolling path is not gated to Apple devices. Toolbar buttons, modifiers, page navigation, keyboard show/hide, touch scrolling and tmux integration are therefore **expected to work on Android**, but this has not yet been verified on a real Android Home Assistant Companion/browser runtime.
 
 Native `Sel` mode is intentionally different: the maintained ttyd patch currently enables its native-touch selection path only for Apple touch devices. Android native selection/copy/paste through `Sel` is **not currently supported or claimed**.
 
@@ -310,7 +327,7 @@ The managed web session disables the alternate screen. If the behavior persists,
 
 ### Mobile scrolling on iOS
 
-Turn `Sel` off before finger-scrolling through terminal history. The swipe interaction is stepwise/gesture-based rather than continuous live scrolling. If you want to keep selection mode active, use `PgUp` / `PgDn`; page navigation continues to work while `Sel` is on.
+Turn `Sel` off before finger-scrolling through terminal history. History updates during vertical finger movement in terminal-row increments. If you want to keep selection mode active, use `PgUp` / `PgDn`; page navigation continues to work while `Sel` is on.
 
 ### Mobile copy/paste is awkward on iOS
 

@@ -172,6 +172,95 @@ def load_managed_mcp_servers(path):
     return servers
 
 
+def merge_visual_role(config, metadata, managed_mcp_path):
+    """Manage only our exact role; preserve a colliding user role."""
+    name = "ha_visual_qa"
+    role_key = "managed_visual_qa_role"
+    previous = metadata.get(role_key)
+    role_file = managed_mcp_path.parent / "visual-qa-role.toml" if managed_mcp_path else None
+    desired = None
+    if role_file is not None:
+        try:
+            conf = json.loads((role_file.parent / "visual-qa.json").read_text())
+            if (isinstance(conf, dict) and conf.get("policy") in ("auto", "manual")
+                    and conf.get("role") == name and role_file.is_file()):
+                desired = {"description": "Review supplied HA screenshots only, one compact visual QA batch.",
+                           "config_file": str(role_file.resolve())}
+        except (OSError, ValueError):
+            pass
+    agents = config.get("agents")
+    if agents is None and desired is not None:
+        agents = config.setdefault("agents", {})
+    if not isinstance(agents, dict):
+        metadata.pop(role_key, None)
+        return
+    existing = agents.get(name)
+    if desired is not None:
+        if name not in agents or (isinstance(previous, dict) and existing == previous):
+            agents[name] = desired
+            metadata[role_key] = desired
+        else:
+            metadata.pop(role_key, None)
+            print("[WARN] Existing user ha_visual_qa role preserved; verify reviewer settings.", file=sys.stderr)
+    elif isinstance(previous, dict) and existing == previous:
+        agents.pop(name, None)
+        metadata.pop(role_key, None)
+    else:
+        metadata.pop(role_key, None)
+    if not agents:
+        config.pop("agents", None)
+
+
+STATUSLINE_PRESETS = {
+    "compact": ["model-with-reasoning", "context-used", "five-hour-limit",
+                "weekly-limit", "used-tokens", "total-input-tokens", "total-output-tokens"],
+    "extended": ["model-with-reasoning", "run-state", "task-progress",
+                 "context-used", "five-hour-limit", "weekly-limit",
+                 "used-tokens", "total-input-tokens", "total-output-tokens", "thread-credits",
+                 "estimated-thread-cost"],
+}
+
+def merge_statusline(config, metadata, managed_mcp_path):
+    """Native CLI statusline only; never overwrite a user-selected footer."""
+    mode = "native"
+    if managed_mcp_path is not None:
+        try:
+            value = json.loads((managed_mcp_path.parent / "terminal-statusline.json").read_text())
+            candidate = value.get("mode") if isinstance(value, dict) else None
+            mode = candidate if candidate in ("compact", "extended", "native") else "native"
+        except FileNotFoundError:
+            pass
+        except (OSError, ValueError):
+            mode = "native"
+    desired = STATUSLINE_PRESETS.get(mode)
+    key = "managed_statusline"
+    previous = metadata.get(key)
+    tui = config.get("tui")
+    if tui is None and desired is not None:
+        tui = config.setdefault("tui", {})
+    if not isinstance(tui, dict):
+        metadata.pop(key, None)
+        return
+    existing = tui.get("status_line")
+    owned = isinstance(previous, list) and existing == previous
+    if "status_line_provider" in tui:
+        # A custom provider takes precedence; remove only our own unused list.
+        if owned:
+            tui.pop("status_line", None)
+        metadata.pop(key, None)
+    elif desired is None:
+        if owned:
+            tui.pop("status_line", None)
+        metadata.pop(key, None)
+    elif "status_line" not in tui or owned:
+        tui["status_line"] = list(desired)
+        metadata[key] = list(desired)
+    else:
+        metadata.pop(key, None)
+    if not tui:
+        config.pop("tui", None)
+
+
 def main():
     if len(sys.argv) not in (4, 5, 6, 7):
         print(
@@ -210,6 +299,10 @@ def main():
     if not isinstance(metadata, dict):
         metadata = {}
         config["__homeassistant_app"] = metadata
+
+    merge_visual_role(config, metadata, managed_mcp_path)
+
+    merge_statusline(config, metadata, managed_mcp_path)
 
     previous_managed_model = metadata.get("managed_model")
     if default_model:

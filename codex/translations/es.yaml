@@ -1,4 +1,44 @@
 configuration:
+  terminal_statusline:
+    name: Línea de estado del terminal
+    description: >-
+      compact: modelo, contexto, cuota y tokens; extended: progreso, estado y estimaciones disponibles; native: sin valor de la App. Se conserva la configuración del usuario.
+  voice_stt_provider:
+    name: Proveedor STT de Home Assistant
+    description: >-
+      Opcional, p. ej. stt.faster_whisper. Vacío desactiva HA STT. Audio enviado solo tras grabación y transcripción explícitas; proveedor puede usar la nube.
+  workspace_explorer_enabled:
+    name: Activar explorador de archivos
+    description: >-
+      Acceso opcional de solo lectura a custom_components y www por Ingress. Sin puerto adicional.
+  visual_qa_setup:
+    name: Configuración de Puppet
+    description: >-
+      manual: configurar host; detect: detectar Puppet; assisted: enlace de instalación. Sin inicio automático.
+  visual_qa_reviewer:
+    name: Modelo de revisión
+    description: >-
+      Modelo del agente Visual QA, según disponibilidad.
+  visual_qa_effort:
+    name: Esfuerzo de revisión
+    description: >-
+      Esfuerzo de razonamiento del agente.
+  visual_qa_profile:
+    name: Perfil de revisión
+    description: >-
+      economy: PC/móvil; standard: PC/tableta/móvil; intensive: también 320px.
+  visual_qa_escalate:
+    name: Permitir escalado de modelo
+    description: >-
+      Una revisión más potente si hay dudas; si no, preguntar.
+  visual_qa_policy:
+    name: Política de validación visual
+    description: >-
+      auto: para cambios de panel/interfaz; manual: bajo petición; disabled: desactivada. Requiere un motor de capturas autorizado.
+  visual_qa_puppet_host:
+    name: Nombre de host interno de Puppet
+    description: >-
+      Opcional. Instala Puppet de balloob/home-assistant-addons y configura su token de HA allí. Nombre interno, p. ej. 0f1cc410-puppet; sin URL, puerto ni token. Sin instalación o reinicio automáticos.
   enable_mcp:
     name: Habilitar MCP de Home Assistant
     description: >-
