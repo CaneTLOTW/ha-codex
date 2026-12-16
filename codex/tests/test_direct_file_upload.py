@@ -1,6 +1,7 @@
 """Stable direct mobile picker and private transport regressions."""
 import shutil
 import subprocess
+import tempfile
 import unittest
 from pathlib import Path
 
@@ -9,8 +10,7 @@ import yaml
 ROOT = Path(__file__).resolve().parents[1]
 CONFIG = ROOT / "config.yaml"
 START = ROOT / "rootfs/usr/local/bin/codex-start"
-PATCH = ROOT / "ttyd-mobile-keys/apply-file-upload.py"
-HEADER = ROOT / "ttyd-mobile-keys/codex-file-upload.h"
+PATCH = ROOT / "ttyd-mobile-keys/ttyd-1.7.7-mobile-keys.patch"
 DOCKER = ROOT / "Dockerfile"
 
 
@@ -33,11 +33,11 @@ class DirectFileUploadTests(unittest.TestCase):
 
     def test_existing_ingress_and_private_file_invariants(self):
         src = PATCH.read_text()
-        header = HEADER.read_text()
+        header = src
         docker = DOCKER.read_text()
-        self.assertIn("apply-image-paste.py", docker)
-        self.assertIn("apply-file-upload.py", docker)
-        self.assertIn("codex-file-upload.h", docker)
+        self.assertNotIn("apply-image-paste.py", docker)
+        self.assertNotIn("apply-file-upload.py", docker)
+        self.assertIn("diff --git a/src/codex-file-upload.h b/src/codex-file-upload.h", src)
         self.assertIn("CODEX_FILE_MAX_SIZE (10u * 1024u * 1024u)", header)
         self.assertIn("CODEX_FILE_PATH_MAX 480u", header)
         self.assertIn("O_NOFOLLOW", header)
@@ -113,18 +113,22 @@ class DirectFileUploadTests(unittest.TestCase):
         self.assertIn("files.length > 24", source)
         self.assertIn("file.size > 10 * 1024 * 1024", source)
 
-    def test_patch_python_and_c_header_syntax(self):
-        result = subprocess.run(
-            ["python3", "-m", "py_compile", str(PATCH)],
-            capture_output=True, text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        if shutil.which("cc"):
+    def test_headers_from_canonical_patch_compile(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                ["git", "apply", "--include=src/codex-*.h", str(PATCH)],
+                cwd=tmp, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            for name in ("codex-file-upload.h", "codex-image-paste.h", "codex-workspace.h"):
+                self.assertTrue((Path(tmp) / "src" / name).is_file())
+            if not shutil.which("cc"):
+                self.skipTest("C compiler unavailable")
             result = subprocess.run(
                 ["cc", "-D_GNU_SOURCE", "-std=c11", "-Wall", "-Werror",
                  "-Wno-unused-function", "-fsyntax-only", "-x", "c",
-                 "-I", str(HEADER.parent), "-"],
-                input='#include "codex-file-upload.h"\nint main(void) { return 0; }\n',
+                 "-I", str(Path(tmp) / "src"), "-"],
+                input='#include "codex-file-upload.h"\n#include "codex-workspace.h"\nint main(void) { return 0; }\n',
                 capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 0, result.stderr)

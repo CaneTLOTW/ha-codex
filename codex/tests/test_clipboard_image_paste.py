@@ -16,8 +16,7 @@ START = ROOT / "rootfs/usr/local/bin/codex-start"
 DOCKERFILE = ROOT / "Dockerfile"
 SOURCE = ROOT / "ttyd-mobile-keys"
 APPARMOR = ROOT / "apparmor.txt"
-HEADER = SOURCE / "codex-image-paste.h"
-PATCH = SOURCE / "apply-image-paste.py"
+PATCH = SOURCE / "ttyd-1.7.7-mobile-keys.patch"
 
 
 class ClipboardImagePasteTests(unittest.TestCase):
@@ -46,11 +45,11 @@ class ClipboardImagePasteTests(unittest.TestCase):
         self.assertIn("/data/** rwk,", aa)
         self.assertNotIn("/data/** ix", aa)
         self.assertNotIn("/data/** rwx", aa)
-        self.assertIn('open("/data", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)', HEADER.read_text())
+        self.assertIn('open("/data", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)', PATCH.read_text())
 
     def test_reuses_existing_terminal_socket_and_private_png_only_storage(self):
         source = PATCH.read_text(encoding="utf-8")
-        header = HEADER.read_text(encoding="utf-8")
+        header = source
         docker = DOCKERFILE.read_text(encoding="utf-8")
         self.assertIn("CODEX_IMAGE_WS_REQUEST '4'", header)
         self.assertIn("CODEX_IMAGE_WS_REPLY '4'", header)
@@ -77,8 +76,9 @@ class ClipboardImagePasteTests(unittest.TestCase):
         self.assertIn("this.imagePastePending", source)
         self.assertIn("this.sendData(", source)
         self.assertIn("path +", source)
-        self.assertIn("codex-image-paste.h", docker)
-        self.assertIn("python3 /tmp/apply-image-paste.py", docker)
+        self.assertIn("diff --git a/src/codex-image-paste.h b/src/codex-image-paste.h", source)
+        self.assertIn("ttyd-1.7.7-mobile-keys.patch", docker)
+        self.assertNotIn("apply-image-paste.py", docker)
         self.assertIn("codex_image_error_code", header)
         self.assertIn("UPLOAD_PERMISSIONS", header)
         self.assertIn("UPLOAD_DIR_MISSING", header)
@@ -105,15 +105,18 @@ class ClipboardImagePasteTests(unittest.TestCase):
             obj = yaml.safe_load((ROOT / "translations" / translation).read_text())
             self.assertIn("clipboard_image_paste", obj["configuration"])
 
-    def test_python_patch_script_syntax_and_header_compiles(self):
-        result = subprocess.run(
-            ["python3", "-c", "import ast,sys; ast.parse(open(sys.argv[1]).read())", str(PATCH)],
-            capture_output=True, text=True,
-        )
-        self.assertEqual(result.returncode, 0, result.stderr)
-        if shutil.which("cc"):
+    def test_header_from_canonical_patch_compiles(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            result = subprocess.run(
+                ["git", "apply", "--include=src/codex-image-paste.h", str(PATCH)],
+                cwd=tmp, capture_output=True, text=True,
+            )
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertTrue((Path(tmp) / "src/codex-image-paste.h").is_file())
+            if not shutil.which("cc"):
+                self.skipTest("C compiler unavailable")
             command = ["cc", "-D_GNU_SOURCE", "-std=c11", "-Wall", "-Werror", "-Wno-unused-function",
-                       "-fsyntax-only", "-x", "c", "-I", str(SOURCE), "-"]
+                       "-fsyntax-only", "-x", "c", "-I", str(Path(tmp) / "src"), "-"]
             result = subprocess.run(
                 command, input='#include "codex-image-paste.h"\nint main(void) { return 0; }\n',
                 capture_output=True, text=True,

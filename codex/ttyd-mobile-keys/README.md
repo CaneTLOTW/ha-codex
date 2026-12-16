@@ -1,8 +1,15 @@
 # ttyd mobile keys patch
 
 This directory contains the single canonical patch applied to ttyd 1.7.7 by the
-Codex add-on build. Keep the patch self-contained and regenerate it against a
+Codex App build. Keep the patch self-contained and regenerate it against a
 clean ttyd 1.7.7 tree when behavior changes; do not stack follow-up patches.
+
+The patch includes the complete shipped frontend and C protocol extensions for
+clipboard images, direct file uploads, workspace inspection and HA speech
+transcription, including their three C headers. The Docker build applies it once;
+there are no separate header copies or Python source materializers. The normal
+canonical-patch CI check therefore covers the same ttyd source as the image build.
+Header regression tests extract and compile the headers directly from this patch.
 
 The mobile toolbar adds touch-friendly terminal keys while preserving the
 accepted desktop behavior. Mobile activation is capability-based rather than

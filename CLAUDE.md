@@ -55,9 +55,9 @@ Follow the existing changelog format:
 
 The scheduled update workflow is a core repository feature and must remain operational.
 
-When a new `@openai/codex` release or visible model-catalog change is detected, `scripts/update-codex-version.sh` updates the pinned CLI version/model dropdown, increments the App patch version, updates the changelog, and the workflow commits and pushes the result to `main`. That `codex/**` push is the **single** trigger for the image-publish workflow.
+When a new `@openai/codex` release or visible model-catalog change is detected, `scripts/update-codex-version.sh` updates the pinned CLI version/model dropdown, increments the App patch version, updates the changelog, and the workflow commits and pushes the result to `main` with `GITHUB_TOKEN`. That token's push does not start push-triggered workflows. After the commit/push, the updater explicitly runs `gh workflow run publish-codex.yml --ref main` once when `changed` is `true`.
 
-Do not add a second explicit workflow dispatch after the push; that would duplicate the same release build. The update workflow needs only `contents: write` for its automated commit.
+The existing update workflow uses `contents: write` for its automated commit/push and `actions: write` for that single publication dispatch. Ordinary authorized pushes to `main` that change `codex/**` or the publish workflow trigger publication directly; the `GITHUB_TOKEN` updater uses its explicit dispatch instead.
 
 Do not replace this with runtime `npm install` behavior. Codex CLI updates are delivered as reproducible Home Assistant App image releases.
 

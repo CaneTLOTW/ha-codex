@@ -35,7 +35,7 @@ The four tools are `ha_config_list_dashboard_resources`, `ha_config_set_dashboar
 
 Read [the resource deployment guide](docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) before making changes. The resource-management workflow remains unchanged.
 
-## Developer 0.6.0 — terminal interaction and native status
+## Terminal interaction and native status
 
 Mobile sessions start in continuous scrolling mode; tap Sel for native selection. Voice and optional Files are in the lower toolbar, with native clipboard and direct upload unchanged. Native Codex /statusline, /agents and /subagents provide status and agent controls; explicit user footer presets are preserved.
 
@@ -55,7 +55,7 @@ For Home Assistant 2026.11, install this container App from **Settings → Apps 
 
 **Screenshot Copy & Paste is the most important change:** Capture a screenshot on Windows with Win+Shift+S, click the running Codex prompt, press Ctrl+V and see an image attachment such as `[Image #1]`. Codex can inspect its real contents. The existing authenticated HA Ingress WebSocket handles the PNG upload; no terminal exit, no shell command, no manually saved screenshot, no new port. **Normal text paste is unchanged.** PNG maximum: 10 MiB.
 
-**Desktop:** A slim, collapsible dock under Codex provides image, file and folder selection and drag-and-drop. **iPhone:** the **📎 paperclip** in the existing 2×8 mobile keyboard opens the native Photos/Camera/Files chooser immediately with one tap—no additional drawer. Each file is limited to 10 MiB, with 24 files maximum per selection. Uploads are stored in private persistent App state and are **not automatically deleted**. Non-image files are inserted as paths, so ask Codex to open/read them.
+**Desktop:** A slim, collapsible dock under Codex provides image, file and folder selection and drag-and-drop. **iPhone:** the **📎 paperclip** in the lower mobile toolbar opens the native Photos/Camera/Files chooser immediately with one tap—no additional drawer. Each file is limited to 10 MiB, with 24 files maximum per selection. Uploads are stored in private persistent App state and are **not automatically deleted**. Non-image files are inserted as paths, so ask Codex to open/read them.
 
 The `clipboard_image_paste` and `direct_file_upload` options are enabled by default. The older `trzsz` shell file transfer remains available but disabled by default. Save new settings and restart Codex after changing a switch.
 
@@ -174,12 +174,15 @@ Desktop and mobile deliberately use different interaction paths. A narrow deskto
 
 <img width="360" alt="Codex terminal on iOS with mobile controls and keyboard avoidance" src="../docs/assets/ios-keyboard-avoidance-0.4.8.webp" />
 
-*Anonymized stable `0.4.8` runtime screenshot with the iOS software keyboard open.*
+*Historical stable `0.4.8` runtime screenshot showing keyboard avoidance. It predates the Voice and optional Files controls in `0.6.0`.*
 
-```text
-Enter  ←    ↓     ↑     →      Sel   PgUp  Kbd↑
-Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
-```
+The current toolbar keeps the existing eight key positions in each row and adds a ninth column:
+
+| Toolbar area | Controls |
+| --- | --- |
+| Upper row, first eight columns | `Enter`, `←`, `↓`, `↑`, `→`, `Sel`, `PgUp`, `Kbd↑` |
+| Lower row, first eight columns | `Esc`, `Tab`, `Ctrl`, `Alt`, `Shift`, `📎`, `PgDn`, `Kbd↓` |
+| Ninth column | Voice spans both rows by default. With `workspace_explorer_enabled`, Voice sits above Files. |
 
 | Control | What it does |
 | --- | --- |
@@ -193,6 +196,8 @@ Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
 | `📎` | Opens native iOS Photos/Camera/Files selection directly, replacing the old Caps Lock key. |
 | `Kbd↑` | Focuses terminal input and opens the iOS software keyboard. |
 | `Kbd↓` | Hides the software keyboard and returns the terminal to its normal full-height layout. |
+| `Voice` | Opens voice input. In browser mode, dictation starts when supported; stop to edit or choose Stop and send. |
+| `Files` (optional) | Opens the read-only workspace explorer when `workspace_explorer_enabled` is enabled. |
 | Vertical swipe | Available with `Sel` off. History scrolls during vertical finger movement; selection and horizontal/multi-touch gestures are separate. |
 
 ### iOS selection, copy and paste
@@ -209,7 +214,7 @@ When the software keyboard opens, the usable visual viewport becomes shorter. Th
 
 When the keyboard closes or `Kbd↓` is used, the temporary height is removed and the terminal is fitted back to the normal Home Assistant ingress viewport.
 
-The final iOS toolbar, native selection/copy/paste path, keyboard show/hide behavior and keyboard avoidance were accepted on-device for stable `0.4.8`. Desktop regression testing separately confirmed that the normal mouse/keyboard selection and input path remains intact.
+The earlier iOS toolbar, native selection/copy/paste path, keyboard show/hide behavior and keyboard avoidance were accepted on-device for stable `0.4.8`. Desktop regression testing separately confirmed that the normal mouse/keyboard selection and input path remained intact. The `0.6.0` changes have a separate [acceptance record](../docs/TERMINAL_UX_060.md).
 
 ### Android status / feedback requested
 
@@ -225,7 +230,7 @@ The managed web session disables Codex's alternate screen so output remains avai
 
 The Codex CLI is pinned into the App image. Runtime npm updates are intentionally not part of App startup.
 
-The repository automatically checks for a newer `@openai/codex` release every day. When a new CLI version or visible model-catalog change is found, the maintenance workflow refreshes the pinned CLI/model list, increments the Home Assistant App patch version, updates the changelog, and publishes signed `amd64`/`aarch64` images plus the generic multi-architecture manifest through the normal `codex/**` main-branch push trigger.
+The repository automatically checks for a newer `@openai/codex` release every day. When a new CLI version or visible model-catalog change is found, the maintenance workflow refreshes the pinned CLI/model list, increments the Home Assistant App patch version and updates the changelog. It commits and pushes the changes to `main` with `GITHUB_TOKEN`, then explicitly dispatches the publisher once because that token's push does not start another workflow. The publisher builds signed `amd64`/`aarch64` images and the generic multi-architecture manifest. Ordinary authorized pushes to `main` matching the publisher's path filters still trigger publication directly.
 
 The resulting Codex CLI update therefore arrives as a normal Home Assistant App update instead of changing the running container in place. Enable Home Assistant **Auto update** on the App page if newly published App versions should be installed automatically.
 

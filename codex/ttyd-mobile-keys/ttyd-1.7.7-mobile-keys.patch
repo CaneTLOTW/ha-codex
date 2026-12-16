@@ -1,8 +1,8 @@
 diff --git a/html/src/components/terminal/index.tsx b/html/src/components/terminal/index.tsx
-index b42bf15..f42c7b8 100644
+index b42bf15df47fb792f4ce29fd889279faa46bef1a..39772d8bb156a9de62c4c6e8c113981ab9b7e128 100644
 --- a/html/src/components/terminal/index.tsx
 +++ b/html/src/components/terminal/index.tsx
-@@ -11,30 +11,291 @@ interface Props extends XtermOptions {
+@@ -11,30 +11,363 @@ interface Props extends XtermOptions {
  
  interface State {
      modal: boolean;
@@ -11,6 +11,9 @@ index b42bf15..f42c7b8 100644
 +    shift: boolean;
 +    shiftLock: boolean;
 +    selectionMode: boolean;
++    uploadEnabled: boolean;
++    uploadOpen: boolean;
++    uploadEntries: { name: string; status: string }[];
 +    clipboardMode: 'copy' | 'paste' | 'voice' | null;
 +    clipboardText: string;
 +    clipboardStatus: string;
@@ -129,6 +132,9 @@ index b42bf15..f42c7b8 100644
      private container: HTMLElement;
      private xterm: Xterm;
 +    private host: HTMLElement;
++    private filePicker?: HTMLInputElement;
++    private imagePicker?: HTMLInputElement;
++    private folderPicker?: HTMLInputElement;
 +    private touchLast?: { x: number; y: number };
 +    private touchPendingY = 0;
 +    private clipboardGeneration = 0;
@@ -154,6 +160,9 @@ index b42bf15..f42c7b8 100644
 +            shift: false,
 +            shiftLock: false,
 +            selectionMode: false,
++            uploadEnabled: false,
++            uploadOpen: false,
++            uploadEntries: [],
 +            clipboardMode: null,
 +            clipboardText: '',
 +            clipboardStatus: '',
@@ -172,11 +181,12 @@ index b42bf15..f42c7b8 100644
 +            workspaceStatus: '',
 +            workspaceBusy: false,
 +        };
-+        this.xterm = new Xterm(props, this.showModal, this.transformInput);
++        this.xterm = new Xterm(props, this.showModal, this.transformInput, this.setUploadEnabled, this.setWorkspaceEnabled, this.setHASttEnabled);
      }
  
      async componentDidMount() {
 +        document.documentElement.classList.toggle('ttyd-embedded', window.self !== window.top);
++        if (this.folderPicker) this.folderPicker.setAttribute('webkitdirectory', '');
          await this.xterm.refreshToken();
          this.xterm.open(this.container);
 +        if (this.touchControls) {
@@ -256,20 +266,19 @@ index b42bf15..f42c7b8 100644
 +        if (changed) this.xterm.fit();
 +    }
 +
-+    render({ id }: Props, { modal, ctrl, alt, shift, shiftLock, selectionMode }: State) {
++    render({ id }: Props, { modal, ctrl, alt, shift, shiftLock, selectionMode, uploadEnabled, uploadOpen, uploadEntries }: State) {
          return (
 -            <div id={id} ref={c => (this.container = c as HTMLElement)}>
 +            <div
 +                id={id}
-+                class={this.touchControls ? 'ttyd-touch-controls' : undefined}
++                class={this.touchControls ? 'ttyd-touch-controls' : 'ttyd-upload-desktop'}
 +                ref={c => {
 +                    this.host = c as HTMLElement;
-+                    if (!this.touchControls) this.container = c as HTMLElement;
 +                }}
 +            >
 +                {this.renderClipboardDialog()}
 +                {this.renderWorkspaceDialog()}
-+                {this.touchControls && (
++                {(
 +                    <div
 +                        class="terminal-viewport"
 +                        ref={c => (this.container = c as HTMLElement)}
@@ -289,15 +298,78 @@ index b42bf15..f42c7b8 100644
 +                        {this.renderModifier('Ctrl', ctrl, 'ctrl')}
 +                        {this.renderModifier('Alt', alt, 'alt')}
 +                        {this.renderModifier('Shift', shift, 'shift')}
-+                        {this.renderShiftLock(shiftLock)}
++                        {uploadEnabled ? this.renderMobileUploadButton(uploadEntries) : this.renderShiftLock(shiftLock)}
 +                        {mobileKeys.slice(8, 9).map(this.renderMobileKey)}
 +                        {this.renderKeyboardDismiss()}
++                        {this.renderVoiceButton(true)}
++                        {this.state.workspaceEnabled && this.renderFilesButton(true)}
 +                    </nav>
 +                )}
++                {!this.touchControls && (
++                    <section class="codex-upload-dock">
++                        <div class="codex-upload-toolbar">
++                            {uploadEnabled && (
++                                <button type="button" onClick={this.toggleUpload} aria-expanded={uploadOpen}>
++                                    {uploadOpen ? '▾' : '▸'} Upload
++                                </button>
++                            )}
++                            {uploadEnabled && <button type="button" onClick={this.chooseImages}>▧ Bild</button>}
++                            {uploadEnabled && <button type="button" onClick={this.chooseFiles}>＋ Datei</button>}
++                            {uploadEnabled && <button type="button" onClick={this.chooseFolder}>▱ Ordner</button>}
++                            {this.renderVoiceButton(false)}
++                            {this.state.workspaceEnabled && this.renderFilesButton(false)}
++                            {uploadEnabled && <span class="codex-upload-hint">Strg+V = Screenshot / Bild</span>}
++                        </div>
++                        {uploadEnabled && uploadOpen && (
++                            <div class="codex-upload-expanded">
++                                <div
++                                    class="codex-upload-dropzone"
++                                    onDragOver={this.onUploadDragOver}
++                                    onDrop={this.onUploadDrop}
++                                >
++                                    Dateien hier ablegen oder über „Datei“ auswählen
++                                    <small>Bis 10 MiB je Datei, maximal 24 Dateien pro Auswahl</small>
++                                </div>
++                                {uploadEntries.length > 0 && (
++                                    <div class="codex-upload-attachments" aria-live="polite">
++                                        <span>Anhänge ({uploadEntries.length})</span>
++                                        {uploadEntries.map(item => (
++                                            <span class="codex-upload-chip">
++                                                {item.name} {item.status === 'done' ? '✓' : item.status === 'error' ? '✕' : '…'}
++                                            </span>
++                                        ))}
++                                    </div>
++                                )}
++                            </div>
++                        )}
++                    </section>
++                )}
++                <input
++                    type="file"
++                    multiple
++                    ref={element => (this.filePicker = element as HTMLInputElement)}
++                    class="codex-upload-hidden"
++                    onChange={this.onFileChosen}
++                />
++                <input
++                    type="file"
++                    accept="image/*"
++                    multiple
++                    ref={element => (this.imagePicker = element as HTMLInputElement)}
++                    class="codex-upload-hidden"
++                    onChange={this.onFileChosen}
++                />
++                <input
++                    type="file"
++                    multiple
++                    ref={element => (this.folderPicker = element as HTMLInputElement)}
++                    class="codex-upload-hidden"
++                    onChange={this.onFileChosen}
++                />
                  <Modal show={modal}>
                      <label class="file-label">
                          <input onChange={this.sendFile} class="file-input" type="file" multiple />
-@@ -45,6 +306,841 @@ export class Terminal extends Component<Props, State> {
+@@ -45,6 +378,976 @@ export class Terminal extends Component<Props, State> {
          );
      }
  
@@ -1136,14 +1208,185 @@ index b42bf15..f42c7b8 100644
 +        }
 +    }
 +
++    @bind
++    private setUploadEnabled(enabled: boolean) {
++        this.setState({ uploadEnabled: enabled });
++    }
++
++    @bind
++    private toggleUpload() {
++        this.setState(state => ({ uploadOpen: !state.uploadOpen }), () => this.xterm.fit());
++    }
++
++    private renderVoiceButton(mobile: boolean) {
++        return (
++            <button type="button" aria-label="Voice" title="Spracheingabe"
++                class={mobile ? 'mobile-key codex-voice-key' + (this.state.workspaceEnabled ? ' with-files' : '') : 'codex-voice-button'}
++                onClick={this.openVoice}>
++                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
++                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
++                    <rect x="9" y="2" width="6" height="13" rx="3"/>
++                    <path d="M5 10v2a7 7 0 0 0 14 0v-2M12 19v3M9 22h6"/>
++                </svg>
++            </button>
++        );
++    }
++
++    private renderFilesButton(mobile: boolean) {
++        return (
++            <button type="button" aria-label="Files" title="Dateibrowser (Lesemodus)"
++                class={mobile ? 'mobile-key codex-files-key' : 'codex-files-button'} onClick={this.openWorkspace}>
++                <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor"
++                    stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
++                    <path d="M3 5h6l2 3h10v12H3z"/>
++                </svg>
++            </button>
++        );
++    }
++
++    /** One iOS gesture opens the native Files/Photos/Camera chooser directly.
++     * Do not intercept pointerdown: Safari requires trusted click activation
++     * for a hidden input type=file. No extra drawer or keyboard activation. */
++    private renderMobileUploadButton(entries: { name: string; status: string }[]) {
++        const completed = entries.filter(item => item.status === 'done').length;
++        const failed = entries.some(item => item.status === 'error');
++        const pending = entries.some(item => item.status === 'uploading' || item.status === 'queued');
++        return (
++            <button
++                type="button"
++                tabIndex={-1}
++                class="mobile-key codex-upload-mobile-key"
++                aria-label="Datei oder Bild hinzufügen"
++                title="Datei oder Bild hinzufügen"
++                onClick={this.chooseFiles}
++            >
++                <svg
++                    class="codex-upload-paperclip"
++                    width="22"
++                    height="22"
++                    viewBox="0 0 24 24"
++                    fill="none"
++                    stroke="currentColor"
++                    strokeWidth="1.9"
++                    strokeLinecap="round"
++                    strokeLinejoin="round"
++                    aria-hidden="true"
++                >
++                    <path d="m21.44 11.05-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48" />
++                </svg>
++                {(failed || pending || completed > 0) && (
++                    <span class="codex-upload-key-badge" aria-hidden="true">
++                        {failed ? '!' : pending ? '…' : completed > 9 ? '9+' : completed}
++                    </span>
++                )}
++            </button>
++        );
++    }
++
++    @bind
++    private chooseFiles() {
++        this.filePicker?.click();
++    }
++
++    @bind
++    private chooseImages() {
++        this.imagePicker?.click();
++    }
++
++    @bind
++    private chooseFolder() {
++        this.folderPicker?.click();
++    }
++
++    @bind
++    private onFileChosen(event: Event) {
++        const input = event.target as HTMLInputElement;
++        const files = Array.from(input.files || []);
++        input.value = '';
++        if (files.length) this.beginUpload(files);
++    }
++
++    @bind
++    private onUploadDragOver(event: DragEvent) {
++        if (!event.dataTransfer?.types.includes('Files')) return;
++        event.preventDefault();
++        event.dataTransfer.dropEffect = 'copy';
++    }
++
++    @bind
++    private onUploadDrop(event: DragEvent) {
++        if (!event.dataTransfer?.files.length) return;
++        event.preventDefault();
++        event.stopPropagation();
++        this.beginUpload(Array.from(event.dataTransfer.files));
++    }
++
++    private async beginUpload(files: File[]) {
++        if (!this.state.uploadEnabled) return;
++        this.setState({
++            uploadOpen: !this.touchControls,
++            uploadEntries: files.map(file => ({ name: file.webkitRelativePath || file.name, status: 'queued' })),
++        }, () => this.xterm.fit());
++        try {
++            await this.xterm.uploadFiles(files, (index, status) => {
++                this.setState(state => ({
++                    uploadEntries: state.uploadEntries.map((item, i) =>
++                        i === index ? { ...item, status } : item
++                    ),
++                }));
++            });
++        } catch (error) {
++            const message = error instanceof Error ? error.message : 'Unbekannter Upload-Fehler';
++            this.setState(state => ({
++                uploadEntries: state.uploadEntries.concat([{ name: message, status: 'error' }]),
++            }));
++        }
++    }
++
      @bind
      showModal() {
          this.setState({ modal: true });
 diff --git a/html/src/components/terminal/xterm/index.ts b/html/src/components/terminal/xterm/index.ts
-index b643f92..877c065 100644
+index b643f92802b7bda54ef62fbbd58a948f16537f18..5b92a019b00bc80c6a480e1255d6faef390246ce 100644
 --- a/html/src/components/terminal/xterm/index.ts
 +++ b/html/src/components/terminal/xterm/index.ts
-@@ -74,6 +74,34 @@ function addEventListener(target: EventTarget, type: string, listener: EventList
+@@ -27,12 +27,24 @@ enum Command {
+     OUTPUT = '0',
+     SET_WINDOW_TITLE = '1',
+     SET_PREFERENCES = '2',
++    IMAGE_PASTE_RESULT = '4',
++    IMAGE_PASTE_ERROR = '5',
++    FILE_UPLOAD_RESULT = '6',
++    FILE_UPLOAD_ERROR = '7',
++    WORKSPACE_RESULT = '8',
++    WORKSPACE_ERROR = '9',
++    STT_RESULT = 'A',
++    STT_ERROR = 'B',
+ 
+     // client side
+     INPUT = '0',
+     RESIZE_TERMINAL = '1',
+     PAUSE = '2',
+     RESUME = '3',
++    IMAGE_PASTE_REQUEST = '4',
++    FILE_UPLOAD_REQUEST = '6',
++    WORKSPACE_REQUEST = '8',
++    STT_REQUEST = 'A',
+ }
+ type Preferences = ITerminalOptions & ClientOptions;
+ 
+@@ -44,6 +56,10 @@ export interface ClientOptions {
+     disableResizeOverlay: boolean;
+     enableZmodem: boolean;
+     enableTrzsz: boolean;
++    enableCodexImagePaste: boolean;
++    enableCodexFileUpload: boolean;
++    enableCodexWorkspace: boolean;
++    enableCodexHAStt: boolean;
+     enableSixel: boolean;
+     titleFixed?: string;
+     isWindows: boolean;
+@@ -74,6 +90,34 @@ function addEventListener(target: EventTarget, type: string, listener: EventList
      return toDisposable(() => target.removeEventListener(type, listener));
  }
  
@@ -1178,15 +1421,27 @@ index b643f92..877c065 100644
  export class Xterm {
      private disposables: IDisposable[] = [];
      private textEncoder = new TextEncoder();
-@@ -82,6 +110,7 @@ export class Xterm {
+@@ -81,7 +125,19 @@ export class Xterm {
+     private written = 0;
      private pending = 0;
  
++    private imagePasteEnabled = false;
++    private imagePastePending = false;
++    private fileUploadEnabled = false;
++    private workspaceEnabled = false;
++    private haSttEnabled = false;
++    private sttPending?: { id: string; resolve: (value: string) => void; reject: (error: Error) => void };
++    private workspacePending?: { id: string; resolve: (value: string) => void; reject: (error: Error) => void };
++    private fileUploadPending?: {
++        resolve: (path: string) => void;
++        reject: (error: Error) => void;
++    };
      private terminal: Terminal;
 +    private desktopSelectionActive = false;
      private fitAddon = new FitAddon();
      private overlayAddon = new OverlayAddon();
      private webglAddon?: WebglAddon;
-@@ -96,19 +125,119 @@ export class Xterm {
+@@ -96,19 +152,122 @@ export class Xterm {
      private resizeOverlay = true;
      private reconnect = true;
      private doReconnect = true;
@@ -1208,7 +1463,10 @@ index b643f92..877c065 100644
 -        private sendCb: () => void
 -    ) {}
 +        private sendCb: () => void,
-+        private transformInput: (data: string) => string = data => data
++        private transformInput: (data: string) => string = data => data,
++        private onFileUploadAvailability: (enabled: boolean) => void = () => {},
++        private onWorkspaceAvailability: (enabled: boolean) => void = () => {},
++        private onHASttAvailability: (enabled: boolean) => void = () => {}
 +    ) {
 +        this.requestedRenderer = options.clientOptions.rendererType;
 +    }
@@ -1308,7 +1566,7 @@ index b643f92..877c065 100644
      }
  
      @bind
-@@ -122,6 +251,35 @@ export class Xterm {
+@@ -122,6 +281,35 @@ export class Xterm {
          this.zmodemAddon?.sendFile(files);
      }
  
@@ -1344,7 +1602,7 @@ index b643f92..877c065 100644
      @bind
      public async refreshToken() {
          try {
-@@ -149,6 +307,8 @@ export class Xterm {
+@@ -149,6 +337,8 @@ export class Xterm {
      @bind
      public open(parent: HTMLElement) {
          this.terminal = new Terminal(this.options.termOptions);
@@ -1353,7 +1611,7 @@ index b643f92..877c065 100644
          const { terminal, fitAddon, overlayAddon } = this;
          window.term = terminal as TtydTerminal;
          window.term.fit = () => {
-@@ -160,9 +320,144 @@ export class Xterm {
+@@ -160,9 +350,144 @@ export class Xterm {
          terminal.loadAddon(new WebLinksAddon());
  
          terminal.open(parent);
@@ -1498,7 +1756,7 @@ index b643f92..877c065 100644
      @bind
      private initListeners() {
          const { terminal, fitAddon, overlayAddon, register, sendData } = this;
-@@ -173,7 +468,7 @@ export class Xterm {
+@@ -173,7 +498,7 @@ export class Xterm {
                  }
              })
          );
@@ -1507,7 +1765,268 @@ index b643f92..877c065 100644
          register(terminal.onBinary(data => sendData(Uint8Array.from(data, v => v.charCodeAt(0)))));
          register(
              terminal.onResize(({ cols, rows }) => {
-@@ -223,7 +518,10 @@ export class Xterm {
+@@ -195,6 +520,16 @@ export class Xterm {
+         );
+         register(addEventListener(window, 'resize', () => fitAddon.fit()));
+         register(addEventListener(window, 'beforeunload', this.onWindowUnload));
++        register(
++            addCapturedEventListener(document, 'keydown', event => {
++                this.onCodexClipboardKeyDown(event as KeyboardEvent);
++            })
++        );
++        register(
++            addCapturedEventListener(document, 'paste', event => {
++                this.onCodexImagePaste(event as ClipboardEvent);
++            })
++        );
+     }
+ 
+     @bind
+@@ -220,10 +555,254 @@ export class Xterm {
+         }
+     }
+ 
++    @bind
++    private onCodexClipboardKeyDown(event: KeyboardEvent) {
++        const pasteModifier = event.ctrlKey && !event.altKey && !event.metaKey && !event.shiftKey;
++        if (!this.imagePasteEnabled || !pasteModifier || event.key.toLowerCase() !== 'v') return;
++        const source = event.target as HTMLElement | null;
++        if (!source?.closest?.('.xterm')) return;
++        // Keep browser default paste, but do not forward Ctrl+V to Codex.
++        // In a headless HA container that key triggers an X11 clipboard probe.
++        event.stopImmediatePropagation();
++    }
++
++    @bind
++    private async onCodexImagePaste(event: ClipboardEvent) {
++        if (!this.imagePasteEnabled || !event.clipboardData) return;
++        const source = event.target as HTMLElement | null;
++        if (!source?.closest?.('.xterm')) return;
++
++        // Do not intercept plain text, URLs or ordinary terminal Ctrl+V.
++        // Windows Win+Shift+S and Firefox expose a PNG file through items.
++        const item = Array.from(event.clipboardData.items).find(
++            item => item.kind === 'file' && item.type === 'image/png'
++        );
++        if (!item) return;
++
++        // The clipboard PNG is captured synchronously, during the trusted
++        // paste event, before the browser invalidates clipboardData.
++        const image = item.getAsFile();
++        if (!image) return;
++        event.preventDefault();
++        event.stopImmediatePropagation();
++        await this.pasteClipboardImage(image);
++    }
++
++    public async pasteClipboardImage(image: Blob): Promise<boolean> {
++        if (!this.imagePasteEnabled) return false;
++        if (this.imagePastePending) {
++            this.overlayAddon.showOverlay('Screenshot transfer already running', 1500);
++            return false;
++        }
++        if (!this.socket || this.socket.readyState !== WebSocket.OPEN) {
++            this.overlayAddon.showOverlay('Terminal disconnected - retry paste', 1800);
++            return false;
++        }
++        if (image.size < 33 || image.size > 10 * 1024 * 1024) {
++            this.overlayAddon.showOverlay('Screenshot must be PNG <= 10 MiB', 2000);
++            return false;
++        }
++
++        this.imagePastePending = true;
++        this.overlayAddon.showOverlay('Uploading screenshot...', 1000);
++        const socket = this.socket;
++        try {
++            const bytes = new Uint8Array(await image.arrayBuffer());
++            if (socket !== this.socket || socket.readyState !== WebSocket.OPEN) {
++                this.imagePastePending = false;
++                return false;
++            }
++            const magic = [137, 80, 78, 71, 13, 10, 26, 10];
++            if (!magic.every((byte, i) => bytes[i] === byte)) {
++                this.imagePastePending = false;
++                this.overlayAddon.showOverlay('Clipboard image is not PNG', 1600);
++                return false;
++            }
++            const payload = new Uint8Array(bytes.length + 1);
++            payload[0] = Command.IMAGE_PASTE_REQUEST.charCodeAt(0);
++            payload.set(bytes, 1);
++            socket.send(payload);
++            return true;
++        } catch (_error) {
++            this.imagePastePending = false;
++            this.overlayAddon.showOverlay('Could not read clipboard image', 2000);
++            return false;
++        }
++    }
++
++    /** Serial file transfer over the existing HA Ingress terminal socket.
++     * The server chooses a fixed private root, validates all path segments,
++     * and returns a path only after the bytes are securely written. */
++    public async uploadFiles(
++        files: File[],
++        progress: (index: number, status: 'uploading' | 'done' | 'error') => void
++    ): Promise<void> {
++        if (!this.fileUploadEnabled) throw new Error('Datei-Upload ist deaktiviert');
++        if (!files.length || files.length > 24) throw new Error('Maximal 24 Dateien pro Auswahl');
++        const socket = this.socket;
++        if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('Terminal nicht verbunden');
++
++        const random = new Uint8Array(16);
++        crypto.getRandomValues(random);
++        const batch = Array.from(random, b => b.toString(16).padStart(2, '0')).join('');
++        const encoder = this.textEncoder;
++        for (let i = 0; i < files.length; i++) {
++            const file = files[i];
++            progress(i, 'uploading');
++            try {
++                if (socket !== this.socket || socket.readyState !== WebSocket.OPEN) {
++                    throw new Error('Terminal getrennt');
++                }
++                if (file.size > 10 * 1024 * 1024) {
++                    throw new Error('Datei über 10 MiB');
++                }
++                const relative = file.webkitRelativePath || file.name;
++                const parts = relative.split('/');
++                if (
++                    !relative ||
++                    parts.length > 8 ||
++                    parts.some(
++                        part =>
++                            !part ||
++                            part === '.' ||
++                            part === '..' ||
++                            part.length > 120 ||
++                            Array.from(part).some(char => {
++                                const code = char.charCodeAt(0);
++                                return code < 32 || code === 127 || code === 92;
++                            })
++                    )
++                ) {
++                    throw new Error('Ungültiger Dateiname');
++                }
++                const name = encoder.encode(relative);
++                if (name.length > 480) throw new Error('Dateipfad über 480 Byte');
++                const bytes = new Uint8Array(await file.arrayBuffer());
++                if (socket !== this.socket || socket.readyState !== WebSocket.OPEN) {
++                    throw new Error('Terminal getrennt');
++                }
++                const frame = new Uint8Array(35 + name.length + bytes.length);
++                frame[0] = Command.FILE_UPLOAD_REQUEST.charCodeAt(0);
++                frame.set(encoder.encode(batch), 1);
++                frame[33] = name.length >> 8;
++                frame[34] = name.length & 255;
++                frame.set(name, 35);
++                frame.set(bytes, 35 + name.length);
++
++                const path = await new Promise<string>((resolve, reject) => {
++                    const timeout = window.setTimeout(() => {
++                        this.fileUploadPending = undefined;
++                        reject(new Error('Upload-Zeitüberschreitung'));
++                    }, 60000);
++                    this.fileUploadPending = {
++                        resolve: value => {
++                            window.clearTimeout(timeout);
++                            resolve(value);
++                        },
++                        reject: error => {
++                            window.clearTimeout(timeout);
++                            reject(error);
++                        },
++                    };
++                    try {
++                        socket.send(frame);
++                    } catch (e) {
++                        this.fileUploadPending = undefined;
++                        window.clearTimeout(timeout);
++                        reject(new Error('WebSocket-Upload fehlgeschlagen'));
++                    }
++                });
++
++                const expected =
++                    '/data/codex-home/users/anonymous/.codex/uploads/upload-' + batch + '/' + relative;
++                if (path !== expected) throw new Error('Ungültige Server-Bestätigung');
++                // Each image is inserted as its own bracketed paste, so Codex
++                // can detect/attach it. Non-image paths remain available to read.
++                if (i > 0) this.sendData(' ');
++                this.sendData(String.fromCharCode(27) + '[200~' + path + String.fromCharCode(27) + '[201~');
++                progress(i, 'done');
++            } catch (error) {
++                progress(i, 'error');
++                throw error;
++            }
++        }
++    }
++
++    public async sttRequest(op: 's' | 'p' | 'c', id: string, language = '', audio?: Uint8Array): Promise<string> {
++        if (!this.haSttEnabled) throw new Error('HA speech provider disabled');
++        const socket = this.socket;
++        if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('Terminal disconnected');
++        if (this.workspacePending || this.sttPending) throw new Error('Another tool request is active');
++        if (!/^[0-9a-f]{32}$/.test(id)) throw new Error('Invalid speech job');
++        const lang = this.textEncoder.encode(language);
++        if (op === 's' && (!audio || audio.length < 2 || audio.length > 1920000 || audio.length % 2 !== 0 || !lang.length || lang.length > 64)) throw new Error('Invalid speech recording');
++        const frame = new Uint8Array(op === 's' && audio ? 35 + lang.length + audio.length : 34);
++        frame[0] = Command.STT_REQUEST.charCodeAt(0);
++        frame[1] = op.charCodeAt(0);
++        frame.set(this.textEncoder.encode(id), 2);
++        if (op === 's' && audio) {
++            frame[34] = lang.length;
++            frame.set(lang, 35);
++            frame.set(audio, 35 + lang.length);
++        }
++        return new Promise<string>((resolve, reject) => {
++            const timeout = window.setTimeout(() => {
++                if (this.sttPending?.id === id) this.sttPending = undefined;
++                reject(new Error('Speech request timed out'));
++            }, 5000);
++            this.sttPending = {
++                id,
++                resolve: value => { window.clearTimeout(timeout); resolve(value); },
++                reject: error => { window.clearTimeout(timeout); reject(error); }
++            };
++            try { socket.send(frame); }
++            catch (_error) {
++                this.sttPending = undefined;
++                window.clearTimeout(timeout);
++                reject(new Error('Speech request failed'));
++            }
++        });
++    }
++
++    public async workspaceRequest(root: 'components' | 'www', op: 'list' | 'preview' | 'recent' | 'diff', path: string): Promise<string> {
++        if (!this.workspaceEnabled) throw new Error('Workspace explorer disabled');
++        const socket = this.socket;
++        if (!socket || socket.readyState !== WebSocket.OPEN) throw new Error('Terminal disconnected');
++        if (this.workspacePending || this.sttPending) throw new Error('Another tool request is active');
++        const random = new Uint8Array(16);
++        crypto.getRandomValues(random);
++        const id = Array.from(random, b => b.toString(16).padStart(2, '0')).join('');
++        const bytes = this.textEncoder.encode(JSON.stringify({id, root, op, path}));
++        if (bytes.length > 4096) throw new Error('Workspace request too large');
++        const frame = new Uint8Array(bytes.length + 1);
++        frame[0] = Command.WORKSPACE_REQUEST.charCodeAt(0);
++        frame.set(bytes, 1);
++        return new Promise<string>((resolve, reject) => {
++            const timeout = window.setTimeout(() => {
++                if (this.workspacePending?.id === id) this.workspacePending = undefined;
++                reject(new Error('Workspace request timed out'));
++            }, 5000);
++            this.workspacePending = {
++                id,
++                resolve: value => { window.clearTimeout(timeout); resolve(value); },
++                reject: error => { window.clearTimeout(timeout); reject(error); }
++            };
++            try { socket.send(frame); }
++            catch (_error) {
++                this.workspacePending = undefined;
++                window.clearTimeout(timeout);
++                reject(new Error('Workspace request failed'));
++            }
++        });
++    }
++
      @bind
      public sendData(data: string | Uint8Array) {
          const { socket, textEncoder } = this;
@@ -1519,7 +2038,7 @@ index b643f92..877c065 100644
  
          if (typeof data === 'string') {
              const payload = new Uint8Array(data.length * 3 + 1);
-@@ -238,6 +536,42 @@ export class Xterm {
+@@ -238,6 +817,42 @@ export class Xterm {
          }
      }
  
@@ -1562,7 +2081,7 @@ index b643f92..877c065 100644
      @bind
      public connect() {
          this.socket = new WebSocket(this.options.wsUrl, ['tty']);
-@@ -247,12 +581,19 @@ export class Xterm {
+@@ -247,12 +862,19 @@ export class Xterm {
          register(addEventListener(socket, 'open', this.onSocketOpen));
          register(addEventListener(socket, 'message', this.onSocketData as EventListener));
          register(addEventListener(socket, 'close', this.onSocketClose as EventListener));
@@ -1583,13 +2102,20 @@ index b643f92..877c065 100644
  
          const { textEncoder, terminal, overlayAddon } = this;
          const msg = JSON.stringify({ AuthToken: this.token, columns: terminal.cols, rows: terminal.rows });
-@@ -274,26 +615,24 @@ export class Xterm {
+@@ -274,26 +896,31 @@ export class Xterm {
      @bind
      private onSocketClose(event: CloseEvent) {
          console.log(`[ttyd] websocket connection closed with code: ${event.code}`);
 -
 -        const { refreshToken, connect, doReconnect, overlayAddon } = this;
 -        overlayAddon.showOverlay('Connection Closed');
++        this.imagePastePending = false;
++        this.sttPending?.reject(new Error('Terminal disconnected'));
++        this.sttPending = undefined;
++        this.workspacePending?.reject(new Error('Terminal disconnected'));
++        this.workspacePending = undefined;
++        this.fileUploadPending?.reject(new Error('Terminal getrennt'));
++        this.fileUploadPending = undefined;
 +        this.manualReconnectPending = false;
 +        this.overlayAddon.showOverlay('Connection Closed');
          this.dispose();
@@ -1625,7 +2151,115 @@ index b643f92..877c065 100644
          }
      }
  
-@@ -379,7 +718,8 @@ export class Xterm {
+@@ -342,6 +969,93 @@ export class Xterm {
+             case Command.OUTPUT:
+                 this.writeFunc(data);
+                 break;
++            case Command.STT_RESULT: {
++                const pending = this.sttPending;
++                if (!pending) break;
++                try {
++                    const value = textDecoder.decode(data);
++                    const decoded = JSON.parse(value);
++                    if (decoded.id !== pending.id) break;
++                    this.sttPending = undefined;
++                    pending.resolve(value);
++                } catch (_error) {
++                    this.sttPending = undefined;
++                    pending.reject(new Error('Invalid speech response'));
++                }
++                break;
++            }
++            case Command.STT_ERROR: {
++                const pending = this.sttPending;
++                this.sttPending = undefined;
++                pending?.reject(new Error('Speech provider unavailable'));
++                break;
++            }
++            case Command.WORKSPACE_RESULT: {
++                const pending = this.workspacePending;
++                if (!pending) break;
++                try {
++                    const value = textDecoder.decode(data);
++                    const decoded = JSON.parse(value);
++                    if (decoded.id !== pending.id) break;
++                    this.workspacePending = undefined;
++                    pending.resolve(value);
++                } catch (_error) {
++                    this.workspacePending = undefined;
++                    pending.reject(new Error('Invalid workspace response'));
++                }
++                break;
++            }
++            case Command.WORKSPACE_ERROR: {
++                const pending = this.workspacePending;
++                this.workspacePending = undefined;
++                pending?.reject(new Error('Workspace unavailable'));
++                break;
++            }
++            case Command.FILE_UPLOAD_RESULT: {
++                const pending = this.fileUploadPending;
++                this.fileUploadPending = undefined;
++                if (pending) pending.resolve(textDecoder.decode(data));
++                break;
++            }
++            case Command.FILE_UPLOAD_ERROR: {
++                const pending = this.fileUploadPending;
++                this.fileUploadPending = undefined;
++                if (pending) {
++                    const code = textDecoder.decode(data);
++                    pending.reject(new Error('Datei-Upload: ' + code.slice(0, 32)));
++                }
++                break;
++            }
++            case Command.IMAGE_PASTE_RESULT: {
++                const path = textDecoder.decode(data);
++                const prefix = '/data/codex-home/users/anonymous/.codex/uploads/clipboard-';
++                const valid = path.startsWith(prefix) && /^[0-9a-f]{32}[.]png$/.test(path.slice(prefix.length));
++                if (this.imagePastePending && valid) {
++                    this.imagePastePending = false;
++                    // Bracketed paste triggers Codex 0.171.0's existing
++                    // pasted-image-path recognition without pressing Enter.
++                    this.sendData(String.fromCharCode(27) + '[200~' + path + String.fromCharCode(27) + '[201~');
++                    this.overlayAddon.showOverlay('Screenshot pasted', 1200);
++                }
++                break;
++            }
++            case Command.IMAGE_PASTE_ERROR:
++                if (this.imagePastePending) {
++                    this.imagePastePending = false;
++                    const reason = textDecoder.decode(data);
++                    const allowed = new Set([
++                        'DISABLED',
++                        'INVALID_PNG',
++                        'UPLOAD_DIR_MISSING',
++                        'UPLOAD_PERMISSIONS',
++                        'STORAGE_FULL',
++                        'STORAGE_READ_ONLY',
++                        'STORAGE_ERROR',
++                    ]);
++                    const safe = allowed.has(reason) ? reason : 'UNKNOWN';
++                    this.overlayAddon.showOverlay('Screenshot rejected: ' + safe, 3800);
++                }
++                break;
+             case Command.SET_WINDOW_TITLE:
+                 this.title = textDecoder.decode(data);
+                 document.title = this.title;
+@@ -362,6 +1076,13 @@ export class Xterm {
+     @bind
+     private applyPreferences(prefs: Preferences) {
+         const { terminal, fitAddon, register } = this;
++        this.imagePasteEnabled = prefs.enableCodexImagePaste === true;
++        this.fileUploadEnabled = prefs.enableCodexFileUpload === true;
++        this.onFileUploadAvailability(this.fileUploadEnabled);
++        this.workspaceEnabled = prefs.enableCodexWorkspace === true;
++        this.onWorkspaceAvailability(this.workspaceEnabled);
++        this.haSttEnabled = prefs.enableCodexHAStt === true;
++        this.onHASttAvailability(this.haSttEnabled);
+         if (prefs.enableZmodem || prefs.enableTrzsz) {
+             this.zmodemAddon = new ZmodemAddon({
+                 zmodem: prefs.enableZmodem,
+@@ -379,7 +1100,8 @@ export class Xterm {
          for (const [key, value] of Object.entries(prefs)) {
              switch (key) {
                  case 'rendererType':
@@ -1636,10 +2270,10 @@ index b643f92..877c065 100644
                  case 'disableLeaveAlert':
                      if (value) {
 diff --git a/html/src/style/index.scss b/html/src/style/index.scss
-index 0f9244b..89c9d50 100644
+index 0f9244b6332e19fb99b5d6d6e605c10ee36d54a0..e7993c132b1d5fdc83ab8463d9011028348c7d4f 100644
 --- a/html/src/style/index.scss
 +++ b/html/src/style/index.scss
-@@ -7,12 +7,199 @@ body {
+@@ -7,12 +7,339 @@ body {
  }
  
  #terminal-container {
@@ -1839,8 +2473,148 @@ index 0f9244b..89c9d50 100644
 +    border-color: #89dceb;
 +  }
 +}
++
++/* Developer direct-upload dock: desktop remains as in dev.10.
++ * Voice and optional Files share the existing bottom controls. */
++.ttyd-upload-desktop .terminal-viewport {
++  overflow: hidden;
++}
++
++.codex-upload-hidden {
++  display: none;
++}
++
++.codex-upload-dock {
++  box-sizing: border-box;
++  flex: 0 0 auto;
++  color: #cdd6f4;
++  background: #242432;
++  border-top: 1px solid #45475a;
++  font: 12px/1.35 system-ui, -apple-system, sans-serif;
++}
++
++.codex-upload-toolbar {
++  min-height: 32px;
++  display: flex;
++  align-items: center;
++  gap: 6px;
++  padding: 3px 8px;
++}
++
++.codex-upload-toolbar button {
++  padding: 4px 9px;
++  color: #cdd6f4;
++  background: #313244;
++  border: 1px solid #585b70;
++  border-radius: 6px;
++  font: inherit;
++  cursor: pointer;
++  touch-action: manipulation;
++}
++
++.codex-upload-toolbar button:hover {
++  background: #45475a;
++}
++
++.codex-upload-hint {
++  margin-left: auto;
++  color: #a6adc8;
++}
++
++.codex-upload-expanded {
++  padding: 6px 9px 9px;
++  max-height: 34vh;
++  overflow: auto;
++}
++
++.codex-upload-dropzone {
++  text-align: center;
++  border: 1px dashed #74788f;
++  border-radius: 7px;
++  padding: 13px 8px;
++  color: #cdd6f4;
++  background: #303042;
++}
++
++.codex-upload-dropzone small {
++  display: block;
++  color: #a6adc8;
++  padding-top: 4px;
++}
++
++.codex-upload-attachments {
++  display: flex;
++  flex-wrap: wrap;
++  align-items: center;
++  gap: 5px;
++  padding-top: 6px;
++}
++
++.codex-upload-chip {
++  display: inline-block;
++  max-width: min(220px, 90vw);
++  overflow: hidden;
++  text-overflow: ellipsis;
++  white-space: nowrap;
++  background: #414155;
++  border-radius: 5px;
++  padding: 4px 7px;
++}
++
++/* Keep all 16 original technical keys in their original rows. One extra
++ * column holds Voice and (only when enabled) the read-only file browser. */
++.ttyd-touch-controls .mobile-keys {
++  grid-template-columns: repeat(9, minmax(0, 1fr));
++}
++.mobile-key.codex-voice-key, .mobile-key.codex-files-key,
++.codex-voice-button, .codex-files-button {
++  display: flex;
++  align-items: center;
++  justify-content: center;
++}
++.mobile-key.codex-voice-key {
++  grid-column: 9;
++  grid-row: 1 / span 2;
++  height: auto;
++}
++.mobile-key.codex-voice-key.with-files { grid-row: 1; }
++.mobile-key.codex-files-key { grid-column: 9; grid-row: 2; }
++.codex-voice-button svg, .codex-files-button svg,
++.mobile-key.codex-voice-key svg, .mobile-key.codex-files-key svg {
++  pointer-events: none;
++  flex-shrink: 0;
++}
++
++/* Small monochrome paperclip in the exact old Caps position.
++ * Status stays inside the existing 38px key instead of opening a sheet. */
++.mobile-key.codex-upload-mobile-key {
++  position: relative;
++  display: flex;
++  align-items: center;
++  justify-content: center;
++  padding: 0;
++}
++
++.codex-upload-paperclip {
++  display: block;
++  pointer-events: none;
++}
++
++.codex-upload-key-badge {
++  position: absolute;
++  right: 1px;
++  top: 1px;
++  min-width: 13px;
++  height: 13px;
++  line-height: 13px;
++  border-radius: 7px;
++  color: #11111b;
++  background: #89dceb;
++  font: 600 10px/13px system-ui, sans-serif;
++  pointer-events: none;
++}
 diff --git a/html/src/template.html b/html/src/template.html
-index e710c09..6cde839 100644
+index e710c0914c0a8e5b316a2ddfb1301bdfdba8f6f2..6cde83988bc1d2f6a555c0cc8b985d40f6b9bfc7 100644
 --- a/html/src/template.html
 +++ b/html/src/template.html
 @@ -3,6 +3,7 @@
@@ -1851,3 +2625,596 @@ index e710c09..6cde839 100644
      <meta name="apple-mobile-web-app-capable" content="yes">
      <title><%= htmlWebpackPlugin.options.title %></title>
      <link inline rel="icon" type="image/png" href="favicon.png">
+diff --git a/src/codex-file-upload.h b/src/codex-file-upload.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..a1ea0b15be708782bb6dded07db394638124bf1f
+--- /dev/null
++++ b/src/codex-file-upload.h
+@@ -0,0 +1,162 @@
++/* Codex HA Developer: bounded file/folder uploads over the existing authenticated
++ * ttyd ingress WebSocket. No new endpoint or browser-selected filesystem path.
++ * File requests: '6' + 32 lowercase hex batch ID + uint16 big-endian relative
++ * path length + UTF-8 relative path + file bytes (max 10 MiB per file).
++ * Reply: '6' + absolute private path, or '7' + safe failure category.
++ */
++#ifndef CODEX_HA_FILE_UPLOAD_H
++#define CODEX_HA_FILE_UPLOAD_H
++
++#include "codex-image-paste.h"
++
++#define CODEX_FILE_WS_REQUEST '6'
++#define CODEX_FILE_WS_REPLY '6'
++#define CODEX_FILE_WS_ERROR '7'
++#define CODEX_FILE_MAX_SIZE (10u * 1024u * 1024u)
++#define CODEX_FILE_PATH_MAX 480u
++#define CODEX_FILE_FRAME_MAX (CODEX_FILE_MAX_SIZE + 35u + CODEX_FILE_PATH_MAX)
++
++static const char *codex_file_error_code(int error) {
++  if (error == EINVAL) return "INVALID_FILE";
++  if (error == ENAMETOOLONG) return "PATH_TOO_LONG";
++  if (error == EEXIST) return "ALREADY_EXISTS";
++  if (error == EFBIG) return "TOO_LARGE";
++  return codex_image_error_code(error);
++}
++
++/* Never follow symlinks, including all intermediate folders. Upload folder
++ * identity comes from a random client-side batch ID; the recipient stays
++ * pinned to the private home directory regardless of any client path. */
++static int codex_file_open_child_dir(int parent_fd, const char *name) {
++  if (mkdirat(parent_fd, name, 0700) == 0) {
++    if (fchownat(parent_fd, name, 22000, 0, AT_SYMLINK_NOFOLLOW) != 0) return -1;
++  } else if (errno != EEXIST) {
++    return -1;
++  }
++
++  int child = openat(parent_fd, name, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
++  if (child < 0) return -1;
++  struct stat st;
++  if (fstat(child, &st) != 0 || !S_ISDIR(st.st_mode) ||
++      st.st_uid != 22000 || (st.st_mode & 0077) != 0 ||
++      (st.st_mode & 0700) != 0700) {
++    close(child);
++    errno = EACCES;
++    return -1;
++  }
++  return child;
++}
++
++static int codex_file_valid_path(const unsigned char *path, size_t len) {
++  if (!path || len == 0 || len > CODEX_FILE_PATH_MAX || path[0] == '/' ||
++      path[len - 1] == '/') return 0;
++  size_t part_start = 0;
++  int depth = 0;
++  for (size_t i = 0; i <= len; i++) {
++    if (i < len && path[i] != '/') {
++      unsigned char c = path[i];
++      if (c < 32 || c == 127 || c == '\\') return 0;
++      continue;
++    }
++    size_t n = i - part_start;
++    if (n == 0 || n > 120 || (n == 1 && path[part_start] == '.') ||
++        (n == 2 && path[part_start] == '.' && path[part_start + 1] == '.'))
++      return 0;
++    if (++depth > 8) return 0;
++    part_start = i + 1;
++  }
++  return 1;
++}
++
++static int codex_file_save(const unsigned char *payload, size_t len,
++                           char *result, size_t result_cap) {
++  /* Validate complete frame before touching disk. */
++  if (!payload || len < 35 || len > CODEX_FILE_FRAME_MAX) {
++    errno = EINVAL;
++    return -1;
++  }
++  char batch[40];
++  memcpy(batch, payload, 32);
++  batch[32] = '\0';
++  for (size_t i = 0; i < 32; i++) {
++    if (!((batch[i] >= '0' && batch[i] <= '9') ||
++          (batch[i] >= 'a' && batch[i] <= 'f'))) {
++      errno = EINVAL;
++      return -1;
++    }
++  }
++  size_t path_len = ((size_t)payload[32] << 8) | (size_t)payload[33];
++  if (path_len == 0 || path_len > CODEX_FILE_PATH_MAX ||
++      len < 34 + path_len || len - 34 - path_len > CODEX_FILE_MAX_SIZE ||
++      !codex_file_valid_path(payload + 34, path_len)) {
++    errno = EINVAL;
++    return -1;
++  }
++
++  char relative[CODEX_FILE_PATH_MAX + 1];
++  memcpy(relative, payload + 34, path_len);
++  relative[path_len] = '\0';
++  int fd = codex_image_open_upload_dir();
++  if (fd < 0) return -1;
++
++  char folder[48];
++  snprintf(folder, sizeof(folder), "upload-%s", batch);
++  int child = codex_file_open_child_dir(fd, folder);
++  int err = errno;
++  close(fd);
++  if (child < 0) {
++    errno = err;
++    return -1;
++  }
++  fd = child;
++  char *part = relative;
++  for (char *p = relative; *p; p++) {
++    if (*p != '/') continue;
++    *p = '\0';
++    child = codex_file_open_child_dir(fd, part);
++    err = errno;
++    close(fd);
++    if (child < 0) {
++      errno = err;
++      return -1;
++    }
++    fd = child;
++    *p = '/';
++    part = p + 1;
++  }
++
++  int out = openat(fd, part, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0600);
++  if (out < 0) {
++    err = errno;
++    close(fd);
++    errno = err;
++    return -1;
++  }
++  const unsigned char *body = payload + 34 + path_len;
++  const size_t file_len = len - 34 - path_len;
++  int status = -1;
++  if (fchown(out, 22000, 0) != 0 || fchmod(out, 0600) != 0) goto finish;
++  for (size_t offset = 0; offset < file_len;) {
++    ssize_t count = write(out, body + offset, file_len - offset);
++    if (count < 0 && errno == EINTR) continue;
++    if (count <= 0) goto finish;
++    offset += (size_t)count;
++  }
++  if (snprintf(result, result_cap,
++      "/data/codex-home/users/anonymous/.codex/uploads/%s/%s", folder, relative)
++      >= (int)result_cap) {
++    errno = ENAMETOOLONG;
++    goto finish;
++  }
++  status = 0;
++
++finish:
++  err = errno;
++  close(out);
++  if (status != 0) unlinkat(fd, part, 0);
++  close(fd);
++  if (status != 0) errno = err;
++  return status;
++}
++
++#endif
+diff --git a/src/codex-image-paste.h b/src/codex-image-paste.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..0a63cd7b127b097df9889b98ad728e4b65bebede
+--- /dev/null
++++ b/src/codex-image-paste.h
+@@ -0,0 +1,117 @@
++/* Codex HA ttyd 1.7.7: authenticated PTY-WebSocket screenshot storage.
++ * The sender cannot choose a destination. All output names are random.
++ * Socket is only available through Home Assistant's authenticated ingress.
++ * Run on the ttyd event loop; no separate port, file-upload HTTP endpoint,
++ * shell execution or attacker-provided path.
++ */
++#ifndef CODEX_HA_IMAGE_PASTE_H
++#define CODEX_HA_IMAGE_PASTE_H
++
++#include <errno.h>
++#include <fcntl.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <sys/random.h>
++#include <sys/stat.h>
++#include <sys/types.h>
++#include <unistd.h>
++
++#define CODEX_IMAGE_MAX_SIZE (10u * 1024u * 1024u)
++#define CODEX_IMAGE_WS_REQUEST '4'
++#define CODEX_IMAGE_WS_REPLY '4'
++#define CODEX_IMAGE_WS_ERROR '5'
++
++/* Wire responses reveal only a stable failure category, never paths or image bytes. */
++static const char *codex_image_error_code(int error) {
++  switch (error) {
++    case EINVAL: return "INVALID_PNG";
++    case ENOENT: return "UPLOAD_DIR_MISSING";
++    case EACCES:
++    case EPERM: return "UPLOAD_PERMISSIONS";
++    case ENOSPC:
++    case EDQUOT: return "STORAGE_FULL";
++    case EROFS: return "STORAGE_READ_ONLY";
++    default: return "STORAGE_ERROR";
++  }
++}
++
++static int codex_image_open_upload_dir(void) {
++  static const char *const dirs[] = {
++      "codex-home", "users", "anonymous", ".codex", "uploads"};
++  int fd = open("/data", O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
++  if (fd < 0) return -1;
++
++  for (size_t i = 0; i < sizeof(dirs) / sizeof(dirs[0]); i++) {
++    int child = openat(fd, dirs[i], O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
++    close(fd);
++    if (child < 0) return -1;
++    fd = child;
++  }
++
++  struct stat st;
++  if (fstat(fd, &st) != 0 || !S_ISDIR(st.st_mode) ||
++      st.st_uid != 22000 || (st.st_mode & 0077) != 0 ||
++      (st.st_mode & 0700) != 0700) {
++    close(fd);
++    errno = EACCES;
++    return -1;
++  }
++  return fd;
++}
++
++static int codex_image_save_png(const unsigned char *data, size_t len, char *result, size_t result_cap) {
++  static const unsigned char png_magic[] = {137, 80, 78, 71, 13, 10, 26, 10};
++  /* Minimal PNG signature and IHDR test; Codex decodes and validates the
++   * complete image separately when the model attachment is processed.
++   */
++  if (!data || len < 33 || len > CODEX_IMAGE_MAX_SIZE ||
++      memcmp(data, png_magic, sizeof(png_magic)) != 0 ||
++      memcmp(data + 12, "IHDR", 4) != 0) {
++    errno = EINVAL;
++    return -1;
++  }
++
++  int dir_fd = codex_image_open_upload_dir();
++  if (dir_fd < 0) return -1;
++
++  unsigned char random_bytes[16];
++  if (getrandom(random_bytes, sizeof(random_bytes), 0) != (ssize_t)sizeof(random_bytes)) {
++    close(dir_fd);
++    return -1;
++  }
++  char token[sizeof(random_bytes) * 2 + 1];
++  for (size_t i = 0; i < sizeof(random_bytes); i++)
++    snprintf(token + i * 2, 3, "%02x", random_bytes[i]);
++
++  char name[64];
++  snprintf(name, sizeof(name), "clipboard-%s.png", token);
++  int fd = openat(dir_fd, name, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC | O_NOFOLLOW, 0600);
++  if (fd < 0) {
++    close(dir_fd);
++    return -1;
++  }
++
++  int status = -1;
++  if (fchown(fd, 22000, 0) != 0 || fchmod(fd, 0600) != 0) goto done;
++  size_t offset = 0;
++  while (offset < len) {
++    ssize_t n = write(fd, data + offset, len - offset);
++    if (n < 0 && errno == EINTR) continue;
++    if (n <= 0) goto done;
++    offset += (size_t)n;
++  }
++  if (snprintf(result, result_cap,
++               "/data/codex-home/users/anonymous/.codex/uploads/%s", name) >= (int)result_cap)
++    goto done;
++  status = 0;
++
++done:
++  close(fd);
++  if (status != 0) unlinkat(dir_fd, name, 0);
++  close(dir_fd);
++  return status;
++}
++
++#endif
+diff --git a/src/codex-workspace.h b/src/codex-workspace.h
+new file mode 100644
+index 0000000000000000000000000000000000000000..9d522599a4f3e953e304ea93efc3f9d4274a9ee7
+--- /dev/null
++++ b/src/codex-workspace.h
+@@ -0,0 +1,97 @@
++/* Bounded local bridge: no file reads or command execution in the root ttyd process. */
++#ifndef CODEX_HA_WORKSPACE_H
++#define CODEX_HA_WORKSPACE_H
++#include <sys/socket.h>
++#include <sys/un.h>
++#include <poll.h>
++#include <time.h>
++#include <errno.h>
++#include <unistd.h>
++#include <stdlib.h>
++#include <string.h>
++#include <stdio.h>
++#define CODEX_WORKSPACE_REQUEST '8'
++#define CODEX_WORKSPACE_REPLY '8'
++#define CODEX_WORKSPACE_ERROR '9'
++#define CODEX_WORKSPACE_REQ_MAX 4096u
++#define CODEX_WORKSPACE_RES_MAX (512u * 1024u)
++#define CODEX_STT_REQUEST 'A'
++#define CODEX_STT_REPLY 'A'
++#define CODEX_STT_ERROR 'B'
++#define CODEX_STT_REQ_MAX (34u + 64u + 16000u * 2u * 60u)
++
++static long long codex_ws_now_ms(void) {
++  struct timespec ts;
++  if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0) return 0;
++  return (long long)ts.tv_sec * 1000 + ts.tv_nsec / 1000000;
++}
++
++static int codex_ws_wait(int fd, short events, long long deadline) {
++  for (;;) {
++    long long remain = deadline - codex_ws_now_ms();
++    if (remain <= 0) return -1;
++    struct pollfd p = { .fd = fd, .events = events };
++    int result = poll(&p, 1, (int)remain);
++    if (result < 0 && errno == EINTR) continue;
++    if (result <= 0 || (p.revents & (POLLERR | POLLNVAL))) return -1;
++    if (p.revents & (events | POLLHUP)) return 0;
++  }
++}
++
++/* Called only after ttyd authentication and process creation. Hard deadline:
++ * a stalled helper cannot indefinitely block the terminal event loop. */
++static size_t codex_local_query(const char *path, size_t max_request,
++                                const unsigned char *request, size_t length,
++                                unsigned char *out, size_t capacity) {
++  struct sockaddr_un addr = {0};
++  if (!path || !*path || strlen(path) >= sizeof(addr.sun_path) ||
++      !request || length == 0 || length > max_request ||
++      capacity < CODEX_WORKSPACE_RES_MAX + 1) return 0;
++  int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC | SOCK_NONBLOCK, 0);
++  if (fd < 0) return 0;
++  addr.sun_family = AF_UNIX;
++  memcpy(addr.sun_path, path, strlen(path) + 1);
++  long long deadline = codex_ws_now_ms() + 1000;
++  size_t used = 0;
++  if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) != 0) {
++    if (errno != EINPROGRESS && errno != EAGAIN) goto fail;
++    if (codex_ws_wait(fd, POLLOUT, deadline) != 0) goto fail;
++    int err = 0;
++    socklen_t sz = sizeof(err);
++    if (getsockopt(fd, SOL_SOCKET, SO_ERROR, &err, &sz) != 0 || err) goto fail;
++  }
++  for (size_t sent = 0; sent < length;) {
++    if (codex_ws_wait(fd, POLLOUT, deadline) != 0) goto fail;
++    ssize_t n = send(fd, request + sent, length - sent, MSG_NOSIGNAL);
++    if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
++    if (n <= 0) goto fail;
++    sent += (size_t)n;
++  }
++  if (shutdown(fd, SHUT_WR) != 0) goto fail;
++  while (used < capacity) {
++    if (codex_ws_wait(fd, POLLIN, deadline) != 0) goto fail;
++    ssize_t n = recv(fd, out + used, capacity - used, 0);
++    if (n < 0 && (errno == EINTR || errno == EAGAIN || errno == EWOULDBLOCK)) continue;
++    if (n < 0) goto fail;
++    if (n == 0) break;
++    used += (size_t)n;
++  }
++  if (used == 0 || used > CODEX_WORKSPACE_RES_MAX) goto fail;
++  close(fd);
++  return used;
++fail:
++  close(fd);
++  return 0;
++}
++static size_t codex_workspace_query(const unsigned char *request, size_t length,
++                                    unsigned char *out, size_t capacity) {
++  return codex_local_query(getenv("CODEX_WORKSPACE_SOCKET"), CODEX_WORKSPACE_REQ_MAX,
++                           request, length, out, capacity);
++}
++
++static size_t codex_stt_query(const unsigned char *request, size_t length,
++                              unsigned char *out, size_t capacity) {
++  return codex_local_query(getenv("CODEX_STT_SOCKET"), CODEX_STT_REQ_MAX,
++                           request, length, out, capacity);
++}
++#endif
+diff --git a/src/protocol.c b/src/protocol.c
+index 53e65d4dd12f2ff715c6017abb77da8002d925ad..7b13da931916499e96a79d620f421f87a99671c5 100644
+--- a/src/protocol.c
++++ b/src/protocol.c
+@@ -8,6 +8,9 @@
+ 
+ #include "pty.h"
+ #include "server.h"
++#include "codex-image-paste.h"
++#include "codex-file-upload.h"
++#include "codex-workspace.h"
+ #include "utils.h"
+ 
+ // initial message list
+@@ -230,6 +233,8 @@ int callback_tty(struct lws *wsi, enum lws_callback_reasons reason, void *user,
+ 
+     case LWS_CALLBACK_ESTABLISHED:
+       pss->initialized = false;
++      pss->workspace_reply = NULL;
++      pss->workspace_reply_len = 0;
+       pss->authenticated = false;
+       pss->wsi = wsi;
+       pss->lws_close_status = LWS_CLOSE_STATUS_NOSTATUS;
+@@ -272,6 +277,27 @@ int callback_tty(struct lws *wsi, enum lws_callback_reasons reason, void *user,
+         return 1;
+       }
+ 
++      if (pss->workspace_reply != NULL) {
++        size_t count = pss->workspace_reply_len;
++        int written = lws_write(wsi, pss->workspace_reply + LWS_PRE, count, LWS_WRITE_BINARY);
++        free(pss->workspace_reply);
++        pss->workspace_reply = NULL;
++        pss->workspace_reply_len = 0;
++        if (written < 0 || (size_t)written != count) return -1;
++        if (pss->image_reply_pending || pss->pty_buf != NULL) lws_callback_on_writable(wsi);
++        break;
++      }
++      if (pss->image_reply_pending) {
++        unsigned char reply[LWS_PRE + sizeof(pss->image_reply)];
++        size_t count = strlen(pss->image_reply);
++        memcpy(reply + LWS_PRE, pss->image_reply, count);
++        pss->image_reply_pending = false;
++        if (lws_write(wsi, reply + LWS_PRE, count, LWS_WRITE_BINARY) < 0)
++          return -1;
++        if (pss->pty_buf != NULL) lws_callback_on_writable(wsi);
++        break;
++      }
++
+       if (pss->pty_buf != NULL) {
+         wsi_output(wsi, pss->pty_buf);
+         pty_buf_free(pss->pty_buf);
+@@ -281,6 +307,45 @@ int callback_tty(struct lws *wsi, enum lws_callback_reasons reason, void *user,
+       break;
+ 
+     case LWS_CALLBACK_RECEIVE:
++      /* File messages are bounded separately from terminal input and
++       * handled only over the authenticated, writable ttyd socket. */
++      if ((pss->buffer && pss->buffer[0] == CODEX_FILE_WS_REQUEST &&
++           (len > CODEX_FILE_FRAME_MAX + 1 ||
++            pss->len > CODEX_FILE_FRAME_MAX + 1 - len)) ||
++          (!pss->buffer && len > 0 &&
++           ((char *)in)[0] == CODEX_FILE_WS_REQUEST &&
++           len > CODEX_FILE_FRAME_MAX + 1)) {
++        lws_close_reason(wsi, LWS_CLOSE_STATUS_POLICY_VIOLATION, NULL, 0);
++        return -1;
++      }
++      if ((pss->buffer && pss->buffer[0] == CODEX_STT_REQUEST &&
++           (len > CODEX_STT_REQ_MAX + 1 ||
++            pss->len > CODEX_STT_REQ_MAX + 1 - len)) ||
++          (!pss->buffer && len > 0 &&
++           ((char *)in)[0] == CODEX_STT_REQUEST &&
++           len > CODEX_STT_REQ_MAX + 1)) {
++        lws_close_reason(wsi, LWS_CLOSE_STATUS_POLICY_VIOLATION, NULL, 0);
++        return -1;
++      }
++      if ((pss->buffer && pss->buffer[0] == CODEX_WORKSPACE_REQUEST &&
++           (len > CODEX_WORKSPACE_REQ_MAX + 1 ||
++            pss->len > CODEX_WORKSPACE_REQ_MAX + 1 - len)) ||
++          (!pss->buffer && len > 0 &&
++           ((char *)in)[0] == CODEX_WORKSPACE_REQUEST &&
++           len > CODEX_WORKSPACE_REQ_MAX + 1)) {
++        lws_close_reason(wsi, LWS_CLOSE_STATUS_POLICY_VIOLATION, NULL, 0);
++        return -1;
++      }
++      /* Never buffer an unbounded screenshot or arbitrary binary data. */
++      if ((pss->buffer && pss->buffer[0] == CODEX_IMAGE_WS_REQUEST &&
++           (len > CODEX_IMAGE_MAX_SIZE + 1 ||
++            pss->len > CODEX_IMAGE_MAX_SIZE + 1 - len)) ||
++          (!pss->buffer && len > 0 &&
++           ((char *)in)[0] == CODEX_IMAGE_WS_REQUEST &&
++           len > CODEX_IMAGE_MAX_SIZE + 1)) {
++        lws_close_reason(wsi, LWS_CLOSE_STATUS_POLICY_VIOLATION, NULL, 0);
++        return -1;
++      }
+       if (pss->buffer == NULL) {
+         pss->buffer = xmalloc(len);
+         pss->len = len;
+@@ -305,6 +370,74 @@ int callback_tty(struct lws *wsi, enum lws_callback_reasons reason, void *user,
+       }
+ 
+       switch (command) {
++        case CODEX_STT_REQUEST:
++        case CODEX_WORKSPACE_REQUEST: {
++          if (!server->writable || pss->process == NULL || pss->workspace_reply != NULL)
++            return -1;
++          unsigned char *reply = xmalloc(LWS_PRE + 2 + CODEX_WORKSPACE_RES_MAX);
++          bool speech = command == CODEX_STT_REQUEST;
++          size_t count = speech
++              ? codex_stt_query((const unsigned char *)pss->buffer + 1, pss->len - 1,
++                                reply + LWS_PRE + 1, CODEX_WORKSPACE_RES_MAX + 1)
++              : codex_workspace_query((const unsigned char *)pss->buffer + 1, pss->len - 1,
++                                      reply + LWS_PRE + 1, CODEX_WORKSPACE_RES_MAX + 1);
++          if (count) {
++            reply[LWS_PRE] = speech ? CODEX_STT_REPLY : CODEX_WORKSPACE_REPLY;
++          } else {
++            reply[LWS_PRE] = speech ? CODEX_STT_ERROR : CODEX_WORKSPACE_ERROR;
++            memcpy(reply + LWS_PRE + 1, "UNAVAILABLE", 11);
++            count = 11;
++          }
++          pss->workspace_reply = reply;
++          pss->workspace_reply_len = count + 1;
++          lws_callback_on_writable(wsi);
++          break;
++        }
++        case CODEX_FILE_WS_REQUEST: {
++          const char *enabled = getenv("CODEX_FILE_UPLOAD_ENABLED");
++          if (!server->writable || pss->process == NULL ||
++              pss->image_reply_pending || enabled == NULL ||
++              strcmp(enabled, "true") != 0) {
++            snprintf(pss->image_reply, sizeof(pss->image_reply),
++                     "%cDISABLED", CODEX_FILE_WS_ERROR);
++          } else {
++            char path[900];
++            if (codex_file_save((const unsigned char *)pss->buffer + 1,
++                                pss->len - 1, path, sizeof(path)) != 0) {
++              int code = errno;
++              snprintf(pss->image_reply, sizeof(pss->image_reply),
++                       "%c%s", CODEX_FILE_WS_ERROR, codex_file_error_code(code));
++            } else {
++              snprintf(pss->image_reply, sizeof(pss->image_reply),
++                       "%c%s", CODEX_FILE_WS_REPLY, path);
++            }
++          }
++          pss->image_reply_pending = true;
++          lws_callback_on_writable(wsi);
++          break;
++        }
++        case CODEX_IMAGE_WS_REQUEST: {
++          const char *enabled = getenv("CODEX_IMAGE_PASTE_ENABLED");
++          if (!server->writable || pss->process == NULL ||
++              pss->image_reply_pending || enabled == NULL ||
++              strcmp(enabled, "true") != 0) {
++            snprintf(pss->image_reply, sizeof(pss->image_reply),
++                     "%cDISABLED", CODEX_IMAGE_WS_ERROR);
++          } else {
++            char path[256];
++            if (codex_image_save_png((unsigned char *)pss->buffer + 1,
++                                     pss->len - 1, path, sizeof(path)) != 0) {
++              snprintf(pss->image_reply, sizeof(pss->image_reply),
++                       "%c%s", CODEX_IMAGE_WS_ERROR, codex_image_error_code(errno));
++            } else {
++              snprintf(pss->image_reply, sizeof(pss->image_reply),
++                       "%c%s", CODEX_IMAGE_WS_REPLY, path);
++            }
++          }
++          pss->image_reply_pending = true;
++          lws_callback_on_writable(wsi);
++          break;
++        }
+         case INPUT:
+           if (!server->writable) break;
+           int err = pty_write(pss->process, pty_buf_init(pss->buffer + 1, pss->len - 1));
+@@ -365,6 +498,8 @@ int callback_tty(struct lws *wsi, enum lws_callback_reasons reason, void *user,
+       server->client_count--;
+       lwsl_notice("WS closed from %s, clients: %d\n", pss->address, server->client_count);
+       if (pss->buffer != NULL) free(pss->buffer);
++      free(pss->workspace_reply);
++      pss->workspace_reply = NULL;
+       if (pss->pty_buf != NULL) pty_buf_free(pss->pty_buf);
+       for (int i = 0; i < pss->argc; i++) {
+         free(pss->args[i]);
+diff --git a/src/server.h b/src/server.h
+index e13d632714441ee02a06cfd6465f4cd4e9a9bb42..ce97c2d02e34eb207ed82ac58f690e7014679d45 100644
+--- a/src/server.h
++++ b/src/server.h
+@@ -42,8 +42,13 @@ struct pss_tty {
+   bool authenticated;
+   char user[30];
+   char address[50];
+   char path[128];
++  /* Single pending acknowledgement to the authenticated terminal. */
++  char image_reply[1024];
++  bool image_reply_pending;
++  unsigned char *workspace_reply;
++  size_t workspace_reply_len;
+   char **args;
+   int argc;
+ 
+   struct lws *wsi;

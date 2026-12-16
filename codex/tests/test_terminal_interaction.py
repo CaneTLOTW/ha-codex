@@ -66,7 +66,7 @@ class TerminalInteractionTests(unittest.TestCase):
         self.assertNotIn("sendMobileKey", move)
         finish = patch.split("private finishTouchScroll()")[1].split("private cancelTouchScroll")[0]
         self.assertNotIn("sendMobileKey", finish)
-        route = patch.split("public scrollTouchRows")[1].split("private register")[0]
+        route = patch.split("public scrollTouchRows")[1].split("@bind", 1)[0]
         self.assertIn("enable-mouse-events", route)
         self.assertIn("buffer.type !== 'normal'", route)
         self.assertIn("terminal.scrollLines(lines)", route)
@@ -78,10 +78,9 @@ class TerminalInteractionTests(unittest.TestCase):
     def test_explicit_clipboard_actions(self):
         patch = PATCH.read_text()
         self.assertNotIn('aria-label="Terminal workspace tools"', patch)
-        materializer = (ROOT / "ttyd-mobile-keys/apply-file-upload.py").read_text()
-        self.assertIn("this.renderVoiceButton(true)", materializer)
-        self.assertIn("this.renderVoiceButton(false)", materializer)
-        self.assertIn("this.state.workspaceEnabled && this.renderFilesButton", materializer)
+        self.assertIn("this.renderVoiceButton(true)", patch)
+        self.assertIn("this.renderVoiceButton(false)", patch)
+        self.assertIn("this.state.workspaceEnabled && this.renderFilesButton", patch)
         self.assertIn("const items = await clipboard.read();", patch)
         self.assertIn("Clipboard access blocked", patch)
         self.assertIn("this.xterm.pasteClipboardImage(blob)", patch)
@@ -91,10 +90,9 @@ class TerminalInteractionTests(unittest.TestCase):
         self.assertIn("Control characters are not allowed", insert)
         self.assertIn("Multiline/tab paste requires bracketed paste mode", insert)
         self.assertIn("this.sendData(bracketed", insert)
-        image = (ROOT / "ttyd-mobile-keys/apply-image-paste.py").read_text()
-        self.assertIn("await this.pasteClipboardImage(image)", image)
-        self.assertIn("public async pasteClipboardImage(image: Blob)", image)
-        self.assertIn("if (!this.imagePasteEnabled) return false", image)
+        self.assertIn("await this.pasteClipboardImage(image)", patch)
+        self.assertIn("public async pasteClipboardImage(image: Blob)", patch)
+        self.assertIn("if (!this.imagePasteEnabled) return false", patch)
 
     def test_voice_is_gesture_started_and_submission_is_explicit(self):
         patch = PATCH.read_text()

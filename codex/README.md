@@ -112,7 +112,7 @@ Desktop and touch/mobile interaction are intentionally isolated from each other.
 | Input | Physical keyboard and standard ttyd/xterm input | iOS software keyboard plus fixed touch controls |
 | Selection | Plain left-drag uses xterm/browser selection | Turn on `Sel`, then use native long-press/drag selection |
 | Copy/Paste | Native browser/OS context menu and standard terminal shortcuts | Native iOS Copy/Paste while `Sel` is active |
-| History | Mouse wheel / terminal scrollback | With `Sel` off: stepwise vertical swipe. `PgUp` / `PgDn` remain available even while `Sel` is active. |
+| History | Mouse wheel / terminal scrollback | With `Sel` off: continuous vertical swipe scrolling in terminal rows. `PgUp` / `PgDn` remain available even while `Sel` is active. |
 | Mouse/application input | Normal desktop path; Alt can leave application mouse handling untouched | Not used for the touch toolbar path |
 | Context menu | Browser/Windows context menu remains available | Native iOS selection callout while `Sel` is active |
 | Software keyboard | Not applicable | `Kbd↑` opens and `Kbd↓` hides it |
@@ -122,14 +122,15 @@ Desktop and touch/mobile interaction are intentionally isolated from each other.
 
 <img width="360" alt="Codex terminal on iOS with mobile controls and software-keyboard avoidance" src="../docs/assets/ios-keyboard-avoidance-0.4.8.webp" />
 
-*Anonymized stable `0.4.8` runtime screenshot. The software keyboard is open while the terminal prompt and two-row toolbar remain visible above it.*
+*Historical stable `0.4.8` runtime screenshot showing keyboard avoidance. It predates the Voice and optional Files controls in `0.6.0`.*
 
-The toolbar is a fixed two-row grid:
+The current toolbar keeps the existing eight key positions in each row and adds a ninth column:
 
-```text
-Enter  ←    ↓     ↑     →      Sel   PgUp  Kbd↑
-Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
-```
+| Toolbar area | Controls |
+| --- | --- |
+| Upper row, first eight columns | `Enter`, `←`, `↓`, `↑`, `→`, `Sel`, `PgUp`, `Kbd↑` |
+| Lower row, first eight columns | `Esc`, `Tab`, `Ctrl`, `Alt`, `Shift`, `📎`, `PgDn`, `Kbd↓` |
+| Ninth column | Voice spans both rows by default. With `workspace_explorer_enabled`, Voice sits above Files. |
 
 | Control | Detailed behavior |
 | --- | --- |
@@ -145,13 +146,15 @@ Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
 | `📎` | Opens the native iOS Photos/Camera/Files picker directly in one tap; no extra upload panel. |
 | `Kbd↑` | Focuses xterm's helper input and explicitly opens the iOS software keyboard. It does not change `Sel` mode. |
 | `Kbd↓` | Blurs terminal input, hides the iOS software keyboard, removes the temporary keyboard-avoidance height and refits the terminal to full size. |
-| Vertical swipe | Available with `Sel` off. History movement is gesture/step based: the terminal updates after the finger movement rather than tracking the finger continuously like native live scrolling. |
+| `Voice` | Opens voice input. In browser mode, dictation starts when supported; stop to edit or choose Stop and send. |
+| `Files` (optional) | Opens the read-only workspace explorer when `workspace_explorer_enabled` is enabled. |
+| Vertical swipe | Available with `Sel` off. History follows vertical finger movement in terminal rows. |
 
 ### iOS selection and history navigation
 
 `Sel` deliberately trades normal touch scrolling for native iOS text selection. While `Sel` is active, long-press/drag terminal output to select text and use native Copy/Paste. To move through history without leaving selection mode, use `PgUp` / `PgDn`. To scroll with a finger, turn `Sel` off first.
 
-Finger scrolling in normal mobile mode is usable but not native-style continuous live scrolling. The movement is interpreted as a gesture and the terminal history advances in corresponding steps after the movement.
+Finger scrolling in normal mobile mode updates history continuously during vertical movement in terminal-row increments. Horizontal and multi-touch gestures remain separate.
 
 ### iOS software-keyboard avoidance
 
@@ -159,11 +162,11 @@ When xterm's input is focused and the iOS visual viewport shrinks by the softwar
 
 When the keyboard closes, or `Kbd↓` explicitly blurs terminal input, the temporary inline height is removed and xterm is fitted back to the normal Home Assistant ingress viewport. This path does not toggle `Sel`, does not alter Paste handling, and is not enabled for desktop clients.
 
-The complete touch toolbar, native iOS selection/copy/paste path, keyboard show/hide controls, keyboard avoidance and final mobile layout were accepted on-device on iPhone for stable `0.4.8`. Desktop regression acceptance confirmed that wheel scrolling, mouse selection, clipboard/context-menu behavior and normal desktop input remain intact.
+The earlier touch toolbar, native iOS selection/copy/paste path, keyboard show/hide controls and keyboard avoidance were accepted on-device on iPhone for stable `0.4.8`. Desktop regression acceptance confirmed that wheel scrolling, mouse selection, clipboard/context-menu behavior and normal desktop input remained intact. The `0.6.0` changes have a separate [acceptance record](../docs/TERMINAL_UX_060.md).
 
 ### Android status
 
-The toolbar itself uses generic pointer/touch events and the paging/swipe path is not gated to Apple devices. Toolbar buttons, modifiers, page navigation, keyboard show/hide, swipe paging and tmux integration are therefore **expected to work on Android**, but this has not yet been verified on a real Android Home Assistant Companion/browser runtime.
+The toolbar itself uses generic pointer/touch events and the scrolling path is not gated to Apple devices. Toolbar buttons, modifiers, page navigation, keyboard show/hide, touch scrolling and tmux integration are therefore **expected to work on Android**, but this has not yet been verified on a real Android Home Assistant Companion/browser runtime.
 
 Native `Sel` mode is intentionally different: the maintained ttyd patch currently enables its native-touch selection path only for Apple touch devices. Android native selection/copy/paste through `Sel` is **not currently supported or claimed**.
 
@@ -324,7 +327,7 @@ The managed web session disables the alternate screen. If the behavior persists,
 
 ### Mobile scrolling on iOS
 
-Turn `Sel` off before finger-scrolling through terminal history. The swipe interaction is stepwise/gesture-based rather than continuous live scrolling. If you want to keep selection mode active, use `PgUp` / `PgDn`; page navigation continues to work while `Sel` is on.
+Turn `Sel` off before finger-scrolling through terminal history. History updates during vertical finger movement in terminal-row increments. If you want to keep selection mode active, use `PgUp` / `PgDn`; page navigation continues to work while `Sel` is on.
 
 ### Mobile copy/paste is awkward on iOS
 

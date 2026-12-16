@@ -11,9 +11,12 @@ All notable changes to this project will be documented in this file.
 
 ### Optional visual QA and safeguards
 - Guided or explicitly selected read-only Puppet discovery, bounded screenshots, separate configurable reviewer, manual policy by default; no unattended browser installation or port changes.
-- Workspace explorer is off by default; HA STT is unconfigured by default; private local brokers share the existing authenticated terminal connection, with bounded operations and no arbitrary proxy or new listener.
+- Workspace explorer is off by default; HA STT is unconfigured by default; private local brokers share the existing authenticated terminal connection, with bounded operations and no arbitrary proxy or new TCP listener.
 - Preserve Stable identity, auto boot, persistent state, existing settings, read-only App configuration mount and private workspace protection. Retain the current Stable Codex CLI 0.178.0 and model catalog; no CLI downgrade.
 - Developer CI passed both architectures and five browser profiles. Owner confirmed Beta browser speech works over HTTPS on 2026-12-16. HA STT, physical-device coverage, managed reviewer invocation and historical-dialog recovery remain separately tracked; this is not a claim of full runtime acceptance on every client.
+
+### Build validation
+- Consolidate image paste, file upload, workspace and STT transport into the single canonical ttyd 1.7.7 patch. Remove the subsequent source-transforming build scripts so the patch validation covers the complete shipped ttyd source.
 
 ## [0.5.11] - 2026-12-16
 

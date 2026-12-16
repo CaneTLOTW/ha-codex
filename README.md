@@ -24,13 +24,13 @@ The four tools are `ha_config_list_dashboard_resources`, `ha_config_set_dashboar
 
 **Safety boundary:** the Supervisor token stays outside the interactive shell, and the helper cannot guarantee atomic changes across independent HA clients. Pause other resource writers (including the other Codex App), keep the asset unchanged during the operation, and stop on uncertain results or conflicts; never automatically retry or compensate.
 
-See the [resource deployment guide](codex/docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) and [changelog](codex/CHANGELOG.md). The 0.5.3 candidate retains Codex CLI 0.172.0 from 0.5.2 and the proven terminal improvements below.
+See the [resource deployment guide](codex/docs/LOVELACE_RESOURCE_DEPLOYMENTS.md) and [changelog](codex/CHANGELOG.md). The 0.5.3 release retained Codex CLI 0.172.0 from 0.5.2; subsequent CLI updates are recorded in the changelog. The terminal improvements below remain available.
 
 ### Screenshot Copy & Paste and file uploads (introduced in 0.5.1)
 
 **Paste screenshots via Ctrl+V directly into a running Codex session.** Take a Windows screenshot with **Win+Shift+S**, click the active Home Assistant Codex terminal and press **Ctrl+V**. The screenshot is sent over the already authenticated Home Assistant Ingress WebSocket, appears as a real image attachment such as `[Image #1]`, and Codex can analyze its contents. **No Ctrl+C, no shell upload command, no manual file saving and no extra server.** Normal text Ctrl+V is unchanged.
 
-**Files and folders are equally easy:** on desktop, the slim collapsible Upload bar offers images, files, folders and drag-and-drop. On iPhone, a **📎 paperclip** in the original 2×8 keyboard toolbar replaces Caps Lock and opens Apple's native Photos/Camera/Files chooser in one tap—without an extra mobile drawer. Terminal selection, paging and keyboard show/hide remain.
+**Files and folders are equally easy:** on desktop, the slim collapsible Upload bar offers images, files, folders and drag-and-drop. On iPhone, a **📎 paperclip** in the lower mobile toolbar replaces Caps Lock and opens Apple's native Photos/Camera/Files chooser in one tap—without an extra mobile drawer. Terminal selection, paging and keyboard show/hide remain.
 
 Uploads are stored privately in the App's persistent `.codex/uploads` directory (10 MiB per file, 24 files per selection); they **are not automatically removed**. Ordinary files are added as paths for Codex to read on request. New screenshot paste and direct upload switches default ON; legacy `trzsz` remains optional and OFF by default.
 
@@ -49,8 +49,10 @@ A scheduled GitHub Actions workflow checks `@openai/codex` every day at **04:17 
 3. refreshes the Home Assistant model dropdown from that catalog;
 4. increments the Home Assistant App patch version;
 5. adds the CLI update to the changelog;
-6. commits and pushes the update to `main`;
-7. that `codex/**` push triggers the image-publish workflow exactly once, which builds and publishes signed `amd64` and `aarch64` images plus the generic multi-architecture manifest.
+6. commits and pushes the update to `main` with the workflow's `GITHUB_TOKEN`;
+7. explicitly dispatches the image-publish workflow once for the changed update, which builds and publishes signed `amd64` and `aarch64` images plus the generic multi-architecture manifest.
+
+A `GITHUB_TOKEN` push does not start push-triggered workflows, so the updater uses `workflow_dispatch` for publication. Ordinary authorized pushes to `main` that change `codex/**` or the publish workflow continue to trigger publication directly.
 
 Home Assistant then sees the new App version through the normal App Store update mechanism. If **Auto update** is enabled for the Codex App, Home Assistant can install that newly published version automatically.
 
@@ -65,7 +67,7 @@ The maintained ttyd frontend deliberately uses separate desktop and touch/mobile
 | Terminal controls | Normal physical keyboard and ttyd/xterm interaction | Fixed two-row touch toolbar plus the software keyboard |
 | Text selection | Normal mouse drag selection | Enable `Sel`, then long-press/drag with native iOS selection handles |
 | Copy / Paste | Native browser/context-menu and normal terminal shortcuts | Native iOS Copy/Paste while `Sel` is active |
-| Scrolling | Mouse wheel / normal terminal history | With `Sel` off: stepwise vertical swipe. `PgUp` / `PgDn` also work while `Sel` is active. |
+| Scrolling | Mouse wheel / normal terminal history | With `Sel` off: continuous vertical swipe scrolling in terminal rows. `PgUp` / `PgDn` also work while `Sel` is active. |
 | Software keyboard | Not applicable | `Kbd↑` shows it, `Kbd↓` hides it |
 | Keyboard opening | No mobile viewport handling | Terminal automatically shortens so the active prompt remains above the keyboard |
 | Context menu | Native browser/OS context menu remains available | Native iOS selection/callout behavior in `Sel` mode |
@@ -74,14 +76,15 @@ The maintained ttyd frontend deliberately uses separate desktop and touch/mobile
 
 <img width="360" alt="Codex terminal on iOS with the mobile toolbar and software-keyboard avoidance active" src="docs/assets/ios-keyboard-avoidance-0.4.8.webp" />
 
-*Anonymized stable `0.4.8` runtime screenshot. With the iOS software keyboard open, the terminal and two-row toolbar remain visible above it instead of being covered.*
+*Historical stable `0.4.8` runtime screenshot showing keyboard avoidance. It predates the Voice and optional Files controls in `0.6.0`.*
 
-The iOS toolbar is:
+The current iOS toolbar keeps the existing eight key positions in each row and adds a ninth column:
 
-```text
-Enter  ←    ↓     ↑     →      Sel   PgUp  Kbd↑
-Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
-```
+| Toolbar area | Controls |
+| --- | --- |
+| Upper row, first eight columns | `Enter`, `←`, `↓`, `↑`, `→`, `Sel`, `PgUp`, `Kbd↑` |
+| Lower row, first eight columns | `Esc`, `Tab`, `Ctrl`, `Alt`, `Shift`, `📎`, `PgDn`, `Kbd↓` |
+| Ninth column | Voice spans both rows by default. With `workspace_explorer_enabled`, Voice sits above Files. |
 
 | Control | Function |
 | --- | --- |
@@ -95,15 +98,17 @@ Esc    Tab  Ctrl  Alt   Shift  📎    PgDn  Kbd↓
 | `📎` | Opens the native iOS Photos/Camera/Files picker directly in one tap; no extra upload panel. |
 | `Kbd↑` | Focuses terminal input and explicitly opens the iOS software keyboard. |
 | `Kbd↓` | Hides the software keyboard and restores the terminal to its normal full-height layout. |
-| Vertical swipe | Available with `Sel` off. History navigation is gesture/step based rather than continuous native-style live scrolling. |
+| `Voice` | Opens voice input. In browser mode, dictation starts when supported; stop to edit or choose Stop and send. |
+| `Files` (optional) | Opens the read-only workspace explorer when `workspace_explorer_enabled` is enabled. |
+| Vertical swipe | Available with `Sel` off. History follows vertical finger movement in terminal rows. |
 
-On iOS, `Sel` deliberately trades normal touch scrolling for native text selection. If you need to move through history while keeping `Sel` active, use `PgUp` / `PgDn`. For finger scrolling, turn `Sel` off first. The swipe path is usable, but the terminal advances in corresponding steps after the gesture instead of following the finger continuously pixel-for-pixel.
+On iOS, `Sel` deliberately trades normal touch scrolling for native text selection. If you need to move through history while keeping `Sel` active, use `PgUp` / `PgDn`. For finger scrolling, turn `Sel` off first. History updates continuously during vertical movement in terminal-row increments; horizontal and multi-touch gestures remain separate.
 
 When the iOS keyboard opens, the terminal watches the visual viewport, reduces the existing terminal host by the keyboard height, refits xterm, and brings the active prompt into view. When the keyboard closes or `Kbd↓` is used, the temporary height is removed and the terminal returns to its normal size. This keyboard-avoidance behavior was accepted on iPhone together with the desktop regression path for stable `0.4.8`.
 
 ### Android status
 
-The general mobile toolbar, pointer/touch buttons, modifiers, page navigation, keyboard controls, swipe paging and tmux integration are not Apple-specific and are **expected to work on Android**, but they have not yet been validated on a real Android Companion/browser runtime.
+The general mobile toolbar, pointer/touch buttons, modifiers, page navigation, keyboard controls, touch scrolling and tmux integration are not Apple-specific and are **expected to work on Android**, but they have not yet been validated on a real Android Companion/browser runtime.
 
 The current native `Sel` selection/copy/paste path is different: it is intentionally enabled only for Apple touch devices in the maintained ttyd patch. Native `Sel` behavior is therefore **not currently claimed for Android**.
 
@@ -164,7 +169,7 @@ This project is a **Home Assistant App** (formerly called an add-on), not a cust
 - Touch-friendly two-row mobile terminal controls with `Enter`, `Esc`, `Tab`, one-shot modifiers, paperclip upload, arrows, `Sel`, page navigation, and keyboard controls.
 - Native iOS text selection/copy/paste through the opt-in `Sel` mode, while normal terminal input remains optimized for touch.
 - iOS software-keyboard avoidance that keeps the active terminal prompt and toolbar above the keyboard.
-- Mobile swipe navigation and tmux copy-mode page navigation.
+- Continuous mobile touch scrolling and tmux copy-mode page navigation.
 - Web-terminal Codex sessions that preserve output in xterm scrollback.
 
 ## Bundled command-line tools
@@ -222,7 +227,7 @@ Use `full_access` only when broad local access inside the App container is inten
 
 ## Updates
 
-The scheduled **Update Codex CLI** workflow is the source of automated Codex releases. It checks npm for the newest `@openai/codex`, keeps the model dropdown synchronized with the bundled CLI catalog, increments the App version when needed, and pushes the changed `codex/**` files to `main`. That push is the single trigger for the **Publish Codex App** workflow.
+The scheduled **Update Codex CLI** workflow is the source of automated Codex releases. It checks npm for the newest `@openai/codex`, keeps the model dropdown synchronized with the bundled CLI catalog, increments the App version when needed, and pushes the changed `codex/**` files to `main`. Because its `GITHUB_TOKEN` push does not start another workflow, the updater then dispatches **Publish Codex App** once when changes were made. Ordinary authorized pushes to `main` matching the publisher's path filters still trigger publication directly.
 
 The publish workflow creates the versioned and `latest` images at:
 

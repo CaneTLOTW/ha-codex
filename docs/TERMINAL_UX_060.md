@@ -75,3 +75,11 @@ This replaces the earlier browser-only Start and insert-only requirements. Verif
 ## Stable promotion preparation — 2026-12-16
 
 Source Developer pin `abca90a372acdb5a51fd99cb1663f1e6617cb51a` passed validation 49370410938 and publication 49370411006. Installation recorded in issue #72; owner confirmed Beta acceptance and browser dictation over HTTPS on 2026-12-16. Main base `774a6dff889bf789b59dd661d441a5fa1be4c94e` is Stable 0.5.11 / CLI 0.178.0. Stable candidate retains current CLI/model schema, Stable name/auto boot, existing mount and protection settings, and all developer browser/architecture gates. Optional HA STT and workspace remain off/unconfigured by default; Visual QA manual. No claim of live HTTP microphone, physical-device, historical-dialog or managed-reviewer acceptance. New candidate CI and publish gates must pass separately before Stable release/install.
+
+### PR #73 completion
+
+The owner confirms that the current CLI works well in Stable and authorizes completing the promotion. Keep CLI 0.178.0; a speculative CLI compatibility concern is not an outstanding release blocker. The exact candidate still runs the existing regression, architecture and browser gates.
+
+The review found that the image-paste/file-upload materializers added ttyd source after the canonical patch check. Consolidate their complete output, including workspace and STT transport, into the one canonical patch and remove those build-time transformations. This is a source-packaging correction, with byte-for-byte comparison against the previously materialized source; it does not introduce new terminal behavior. Earlier references above to separate materializers describe historical builds.
+
+Remaining work stays scoped in #65: optional HA STT/provider testing, clearer voice capability/error messages and OS-dictation fallback, real-device coverage, managed Visual QA reviewer invocation (#70), and the already tracked upload/RO fixtures (#57/#51). The HTTPS voice acceptance does not establish HTTP microphone support or every client/provider combination.

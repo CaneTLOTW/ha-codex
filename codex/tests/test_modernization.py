@@ -75,6 +75,16 @@ class ModernizationTests(unittest.TestCase):
         patch_files = sorted(path.name for path in TTYD_PATCH_DIR.glob("*.patch"))
         self.assertEqual(patch_files, [MOBILE_PATCH.name])
         self.assertEqual(dockerfile.count("ttyd-mobile-keys/ttyd-1.7.7-mobile-keys.patch"), 1)
+        self.assertEqual(dockerfile.count("&& patch -d /tmp/ttyd-build -p1"), 1)
+        # CI and the image build must consume the same complete ttyd changes.
+        # Header copies and post-patch materializers would bypass that contract.
+        self.assertFalse(list(TTYD_PATCH_DIR.glob("apply-*.py")))
+        self.assertFalse(list(TTYD_PATCH_DIR.glob("codex-*.h")))
+        self.assertNotIn("apply-image-paste.py", dockerfile)
+        self.assertNotIn("apply-file-upload.py", dockerfile)
+        for path in ("src/protocol.c", "src/server.h", "src/codex-image-paste.h",
+                     "src/codex-file-upload.h", "src/codex-workspace.h"):
+            self.assertIn(f"diff --git a/{path} b/{path}", patch)
         self.assertIn("mobile-keys", patch)
         self.assertIn("Scroll one page up", patch)
         self.assertIn("transformInput", patch)
@@ -102,7 +112,7 @@ class ModernizationTests(unittest.TestCase):
         self.assertIn("userAgentData?.mobile", patch)
         self.assertIn("coarsePrimaryPointer", patch)
         self.assertIn("this.touchControls && (", patch)
-        self.assertIn("if (!this.touchControls) this.container = c as HTMLElement;", patch)
+        self.assertIn("ref={c => (this.container = c as HTMLElement)}", patch)
         self.assertIn("if (this.touchControls) {", patch)
         self.assertIn("const selectionMode = this.xterm.toggleNativeSelection();", patch)
         self.assertIn("this.setState({ selectionMode, ctrl: false, alt: false, shift: false });", patch)
@@ -132,9 +142,10 @@ class ModernizationTests(unittest.TestCase):
         self.assertIn("--index /usr/share/ttyd/mobile-index.html", start_text)
         self.assertIn("bind -n PPage copy-mode", dockerfile)
         self.assertFalse(OLD_PATCH.exists())
-        # Desktop keeps the upstream ttyd/xterm parent DOM; the mobile wrapper is rendered only on detected touch devices.
-        self.assertIn("class={this.touchControls ? 'ttyd-touch-controls' : undefined}", patch)
-        self.assertIn("if (!this.touchControls) this.container = c as HTMLElement;", patch)
+        # The accepted upload dock uses a desktop host class; touch controls
+        # and the mobile keybar remain conditional on real touch capability.
+        self.assertIn("class={this.touchControls ? 'ttyd-touch-controls' : 'ttyd-upload-desktop'}", patch)
+        self.assertIn("ref={c => (this.container = c as HTMLElement)}", patch)
         self.assertNotIn("if (!window.matchMedia('(hover: none), (pointer: coarse), (max-width: 768px)').matches)", patch)
 
     def test_ingress_websocket_reconnect_is_bounded_and_manual_fallback_remains(self):
