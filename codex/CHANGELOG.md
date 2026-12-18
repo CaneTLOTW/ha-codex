@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [0.6.1] - 2026-12-18
+
+### Changed
+- Update bundled OpenAI Codex CLI to 0.179.0.
+
 ## [0.6.0] - 2026-12-16
 
 ### Terminal and voice
