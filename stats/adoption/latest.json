@@ -2,11 +2,10 @@
   "clones": {
     "error": "HTTPError"
   },
-  "collected_at": "2026-12-20T12:53:08.038989+00:00",
+  "collected_at": "2026-12-21T16:16:17.499594+00:00",
   "packages": {
     "aarch64-ha-codex": {
       "daily": {
-        "2026-11-21": 12,
         "2026-11-22": 60,
         "2026-11-23": 120,
         "2026-11-24": 30,
@@ -35,7 +34,8 @@
         "2026-12-17": 0,
         "2026-12-18": 15,
         "2026-12-19": 0,
-        "2026-12-20": 0
+        "2026-12-20": 0,
+        "2026-12-21": 0
       },
       "errors": [],
       "total": 1749,
@@ -344,7 +344,6 @@
     },
     "amd64-ha-codex": {
       "daily": {
-        "2026-11-21": 266,
         "2026-11-22": 60,
         "2026-11-23": 120,
         "2026-11-24": 30,
@@ -373,7 +372,8 @@
         "2026-12-17": 0,
         "2026-12-18": 15,
         "2026-12-19": 0,
-        "2026-12-20": 0
+        "2026-12-20": 0,
+        "2026-12-21": 0
       },
       "errors": [],
       "total": 2694,
@@ -682,7 +682,6 @@
     },
     "ha-codex": {
       "daily": {
-        "2026-11-21": 144,
         "2026-11-22": 46,
         "2026-11-23": 84,
         "2026-11-24": 81,
@@ -711,307 +710,308 @@
         "2026-12-17": 57,
         "2026-12-18": 61,
         "2026-12-19": 48,
-        "2026-12-20": 13
+        "2026-12-20": 27,
+        "2026-12-21": 398
       },
       "errors": [],
-      "total": 3876,
+      "total": 4288,
       "versions": {
         "sha256:0105c3e96bf0678093d1e833ad54b69b1b30cacea406fbbbb83ec6e657d658ac": {
-          "downloads": 4,
+          "downloads": 5,
           "tags": [
             "0.5.6-dev.1"
           ]
         },
         "sha256:0113deecf482bd1750d82193590ca3ca4dc746ff9271ad7cf20bde21eca11693": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.6"
           ]
         },
         "sha256:02f3fd60a80ee2cb69c94eeb2d0a82fe3c83a671080cd82aeb83ff3f3a80e877": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.8"
           ]
         },
         "sha256:08b1aed57971dabe412a41ead32a87bda29dc2e2d309b5b0e669be550affdc02": {
-          "downloads": 26,
+          "downloads": 27,
           "tags": [
             "0.4.24"
           ]
         },
         "sha256:0dd47be557e780d2cc750b915857b6965733ac4c92ca1ff904ab82fcb83cc613": {
-          "downloads": 82,
+          "downloads": 83,
           "tags": [
             "0.4.30"
           ]
         },
         "sha256:1384e5dadf310205bc0422469893eb668b8234510fd36e884d950299fe0ae7f2": {
-          "downloads": 14,
+          "downloads": 15,
           "tags": [
             "0.4.28"
           ]
         },
         "sha256:143b7aa635af5b2041c1919a33e41165455df0af0e4641395a43495c5c75d780": {
-          "downloads": 48,
+          "downloads": 49,
           "tags": [
             "0.5.2"
           ]
         },
         "sha256:1b63331c3cdf74f900bc97a2e31d6fd6a8bf801f8278128a7912809c69bb3db1": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.4-dev.2"
           ]
         },
         "sha256:1d838ee9892fa2e155e3c08d8b7ecedd9405aa2d87dad7568035231517d37e93": {
-          "downloads": 50,
+          "downloads": 51,
           "tags": [
             "0.4.33"
           ]
         },
         "sha256:1e81eddd421899913f9819be05743f77ffea2be70aae394b30f3880a69f9f094": {
-          "downloads": 50,
+          "downloads": 51,
           "tags": [
             "0.5.4"
           ]
         },
         "sha256:225af2ccb6badb0ebdd5fe2529f0877ded8585931fd4a454320d99652f4ac3a8": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.2"
           ]
         },
         "sha256:2a30cf41ca50cab637fa585bffb22012506f480059732344759b1edeebfcbc07": {
-          "downloads": 5,
+          "downloads": 6,
           "tags": [
             "0.4.30-dev.2"
           ]
         },
         "sha256:2ce05cd11718debaad3eb7b318a3831bb4498e79926d2d5ed77b7cf8b79bc589": {
-          "downloads": 63,
+          "downloads": 64,
           "tags": [
             "0.4.26"
           ]
         },
         "sha256:36f2932577e51367be9011d32f35e8ce3e2a57ebc80320025a1c9f67b11f2234": {
-          "downloads": 1,
+          "downloads": 2,
           "tags": [
             "0.4.30-dev.1"
           ]
         },
         "sha256:3e0734bc33373bb31813ed6fb7576cb0946086033c93950131fa2b8cddf80104": {
-          "downloads": 64,
+          "downloads": 65,
           "tags": [
             "0.4.27"
           ]
         },
         "sha256:3e5f1233dc7b21798e910b9344359ec3ca3d536b508f0018f5c603307d65d1b9": {
-          "downloads": 4,
+          "downloads": 5,
           "tags": [
             "0.5.0-dev.12"
           ]
         },
         "sha256:40b2be960f74625f4d7561bc9aaaaef6ea30840cd2147ad5a109eb5effca6e16": {
-          "downloads": 49,
+          "downloads": 63,
           "tags": [
             "0.6.1"
           ]
         },
         "sha256:417173ab2996530dc4e7467de63f1e66c90ad0a0d05c7291a595bf36cd01ef6d": {
-          "downloads": 26,
+          "downloads": 27,
           "tags": [
             "0.5.8"
           ]
         },
         "sha256:4e94acd39ac8821c2651992c712752b54d16a1777c13416939bb31887f7e9589": {
-          "downloads": 44,
+          "downloads": 45,
           "tags": [
             "0.5.7"
           ]
         },
         "sha256:5374459954edae524171ea9805356812b22deea9f2dd2aefacdaf59759a8fd32": {
-          "downloads": 55,
+          "downloads": 56,
           "tags": [
             "0.6.0"
           ]
         },
         "sha256:56009148a5670a055da95d602e4878a3fb102aa714d07fdacbee66d0b798a8e0": {
-          "downloads": 7,
+          "downloads": 8,
           "tags": [
             "0.6.0-dev.5"
           ]
         },
         "sha256:56254a7fb2e1645c6606d1f26ed285a67c4fe9339a67240c7148f04580ddf720": {
-          "downloads": 12,
+          "downloads": 13,
           "tags": [
             "0.5.3"
           ]
         },
         "sha256:5b4fe28692b650f882e09fce9040551003a7c12fdcf59685ef67dd9cffd102e4": {
-          "downloads": 58,
+          "downloads": 59,
           "tags": [
             "0.4.34"
           ]
         },
         "sha256:5d618900ca1580d28abb205d7ef55556d8407281942bb6dd17fcc18504afee1a": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.13"
           ]
         },
         "sha256:5f3f2bd1012be0d18f7e182a1b16224ecfd231b3c3de228f196c80fe6819e914": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.7"
           ]
         },
         "sha256:641f8983ad9496c2a3b92ff3b8fbd2c773157c577139953302d62856a4eb1148": {
-          "downloads": 71,
+          "downloads": 72,
           "tags": [
             "0.4.36"
           ]
         },
         "sha256:6ce042e057b8a10caa4f389201652b32247de78e4cf56da5ec9e7e0e93f642e0": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.11"
           ]
         },
         "sha256:71bb07749812148976c8182d0a0c3ed417b454e361404d81fe1e9e3a4ab9da9f": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.4"
           ]
         },
         "sha256:74e7d91ff9b864bdb165d66ca8783be740c7ead661add0ff22286711f0a11ea3": {
-          "downloads": 53,
+          "downloads": 54,
           "tags": [
             "0.5.6"
           ]
         },
         "sha256:7d6be1eabf531cbea710db8f1fc6174696f0c8c3b024f9d9bd4dcc8115601311": {
-          "downloads": 12,
+          "downloads": 13,
           "tags": [
             "0.5.11"
           ]
         },
         "sha256:807b047d8e7d3d0b6e4db52bb385940d35f465623d1b9ad481f4dd350d684451": {
-          "downloads": 52,
+          "downloads": 53,
           "tags": [
             "0.4.35"
           ]
         },
         "sha256:87586f2999178c9f5271c0069139c1dbb3be02ef67f4fe51ce8de9a95a21ef94": {
-          "downloads": 26,
+          "downloads": 27,
           "tags": [
             "0.5.0"
           ]
         },
         "sha256:88e8860ba83857e88436499beda61959a9dfb93974eded871a5e066f4a6081c7": {
-          "downloads": 6,
+          "downloads": 7,
           "tags": [
             "0.4.10-dev.2"
           ]
         },
         "sha256:94f9d2156a90a8778d35d5e9492b42d363ddfd4f6d4552a0fcaadf89bc1967f8": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.5"
           ]
         },
         "sha256:95ea5682a35894efc3885919b99b9ff04a3d4c8309241e9f4093c471b75ff50e": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.1"
           ]
         },
         "sha256:a0beb12b89bd734b4af952bdf61fd849b3f6a88821362b74d08b82de8b39ef5a": {
-          "downloads": 62,
+          "downloads": 63,
           "tags": [
             "0.4.25"
           ]
         },
         "sha256:a1e659d9db2686ab19887effc530c45c0102f557869d9912b68d69e361e93307": {
-          "downloads": 24,
+          "downloads": 25,
           "tags": [
             "0.5.9"
           ]
         },
         "sha256:b02f630c1c01af2bbdfe7277c9b10751d1ed0cb8a05cb36500208c665f5e101a": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.3"
           ]
         },
         "sha256:b35caf1e88d3984eaf09f84338617f90d073c75c74c2d79878515c70e9e24c71": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.10"
           ]
         },
         "sha256:b7f7d8ec8eaf9bccef0b154fd4a42d0807c02c3a2d1d97e65351e33dc586889f": {
-          "downloads": 17,
+          "downloads": 18,
           "tags": [
             "0.5.1"
           ]
         },
         "sha256:b82a0fbd1ed3e8126662bf715ef5bed92e353eeafbc204e9ed32ff63da604930": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.4-dev.1"
           ]
         },
         "sha256:c3b162f0856a155e7d5c46992c6980b7852af1a881c2427658e7457a7f46b28f": {
-          "downloads": 25,
+          "downloads": 26,
           "tags": [
             "0.4.23"
           ]
         },
         "sha256:c47b778ddd05cb050c472aae93068a32f5b2463be6a91c4e4a5f23fdb3901791": {
-          "downloads": 26,
+          "downloads": 27,
           "tags": [
             "0.5.5"
           ]
         },
         "sha256:c64d3febdd7c21377741539854644f972f300023cbd28637b3b939b0d6f90056": {
-          "downloads": 46,
+          "downloads": 47,
           "tags": [
             "0.5.10"
           ]
         },
         "sha256:c781737846ee465eb5f516998de62ff935b9e72f9888798d83de1da6e1261c54": {
-          "downloads": 59,
+          "downloads": 60,
           "tags": [
             "0.4.31"
           ]
         },
         "sha256:d2f8cbe829eb43e90accfe7ef64d3c59fdee012d45663e7eb20ebfc49b261d19": {
-          "downloads": 6,
+          "downloads": 7,
           "tags": [
             "0.6.0-dev.4"
           ]
         },
         "sha256:d5f1ba44373b18c7d0fb34ba812c2270a5cc385ee301a9df64a8a7a0da53ea05": {
-          "downloads": 3,
+          "downloads": 5,
           "tags": [
             "0.6.0-dev.6"
           ]
         },
         "sha256:e3cea9f4b69216d85340dba62c6f644580c0e36e9722b0c58b1fe633cfbfdd42": {
-          "downloads": 39,
+          "downloads": 40,
           "tags": [
             "0.4.32"
           ]
         },
         "sha256:e8256303478a72f3ceeccd95301e5bf606676bb78310cdeb7501245f5abafa95": {
-          "downloads": 6,
+          "downloads": 7,
           "tags": [
             "0.4.29"
           ]
         },
         "sha256:eed6db455617d9f906b757250985ad69baa856b4fa0057cbeff95287ba654916": {
-          "downloads": 3,
+          "downloads": 4,
           "tags": [
             "0.5.0-dev.9"
           ]

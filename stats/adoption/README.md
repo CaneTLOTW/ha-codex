@@ -1,14 +1,14 @@
 # HA-Codex adoption statistics
 
-Collected (UTC): 2026-12-20T12:53:08.038989+00:00
+Collected (UTC): 2026-12-21T16:16:17.499594+00:00
 
 **Registry download events, not unique users or installations.** Stable and Developer share packages.
 
 | Package | Total | 7-day change | 30-day change | 90-day change |
 |---|---:|---:|---:|---:|
-| ha-codex | 3,876 | 361 | unavailable | unavailable |
-| amd64-ha-codex | 2,694 | 75 | unavailable | unavailable |
-| aarch64-ha-codex | 1,749 | 75 | unavailable | unavailable |
+| ha-codex | 4,288 | unavailable | unavailable | unavailable |
+| amd64-ha-codex | 2,694 | unavailable | unavailable | unavailable |
+| aarch64-ha-codex | 1,749 | unavailable | unavailable | unavailable |
 
 Architecture packages are shown separately; never sum them with the multiarch package.
 
@@ -16,56 +16,56 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 
 | Package | Channel | Version tags | Downloads |
 |---|---|---|---:|
-| ha-codex | Stable | 0.6.1 | 49 |
-| ha-codex | Developer | 0.6.0-dev.6 | 3 |
-| ha-codex | Developer | 0.6.0-dev.5 | 7 |
-| ha-codex | Developer | 0.6.0-dev.4 | 6 |
-| ha-codex | Stable | 0.6.0 | 55 |
-| ha-codex | Stable | 0.5.11 | 12 |
-| ha-codex | Stable | 0.5.10 | 46 |
-| ha-codex | Stable | 0.5.9 | 24 |
-| ha-codex | Stable | 0.5.8 | 26 |
-| ha-codex | Stable | 0.5.7 | 44 |
-| ha-codex | Developer | 0.5.6-dev.1 | 4 |
-| ha-codex | Stable | 0.5.6 | 53 |
-| ha-codex | Stable | 0.5.5 | 26 |
-| ha-codex | Developer | 0.5.4-dev.2 | 3 |
-| ha-codex | Developer | 0.5.4-dev.1 | 3 |
-| ha-codex | Stable | 0.5.4 | 50 |
-| ha-codex | Stable | 0.5.3 | 12 |
-| ha-codex | Stable | 0.5.2 | 48 |
-| ha-codex | Stable | 0.5.1 | 17 |
-| ha-codex | Developer | 0.5.0-dev.13 | 3 |
-| ha-codex | Developer | 0.5.0-dev.12 | 4 |
-| ha-codex | Developer | 0.5.0-dev.11 | 3 |
-| ha-codex | Developer | 0.5.0-dev.10 | 3 |
-| ha-codex | Developer | 0.5.0-dev.9 | 3 |
-| ha-codex | Developer | 0.5.0-dev.8 | 3 |
-| ha-codex | Developer | 0.5.0-dev.7 | 3 |
-| ha-codex | Developer | 0.5.0-dev.6 | 3 |
-| ha-codex | Developer | 0.5.0-dev.5 | 3 |
-| ha-codex | Developer | 0.5.0-dev.4 | 3 |
-| ha-codex | Developer | 0.5.0-dev.3 | 3 |
-| ha-codex | Developer | 0.5.0-dev.2 | 3 |
-| ha-codex | Developer | 0.5.0-dev.1 | 3 |
-| ha-codex | Stable | 0.5.0 | 26 |
-| ha-codex | Stable | 0.4.36 | 71 |
-| ha-codex | Stable | 0.4.35 | 52 |
-| ha-codex | Stable | 0.4.34 | 58 |
-| ha-codex | Stable | 0.4.33 | 50 |
-| ha-codex | Stable | 0.4.32 | 39 |
-| ha-codex | Stable | 0.4.31 | 59 |
-| ha-codex | Developer | 0.4.30-dev.2 | 5 |
-| ha-codex | Developer | 0.4.30-dev.1 | 1 |
-| ha-codex | Stable | 0.4.30 | 82 |
-| ha-codex | Stable | 0.4.29 | 6 |
-| ha-codex | Stable | 0.4.28 | 14 |
-| ha-codex | Stable | 0.4.27 | 64 |
-| ha-codex | Stable | 0.4.26 | 63 |
-| ha-codex | Stable | 0.4.25 | 62 |
-| ha-codex | Stable | 0.4.24 | 26 |
-| ha-codex | Stable | 0.4.23 | 25 |
-| ha-codex | Developer | 0.4.10-dev.2 | 6 |
+| ha-codex | Stable | 0.6.1 | 63 |
+| ha-codex | Developer | 0.6.0-dev.6 | 5 |
+| ha-codex | Developer | 0.6.0-dev.5 | 8 |
+| ha-codex | Developer | 0.6.0-dev.4 | 7 |
+| ha-codex | Stable | 0.6.0 | 56 |
+| ha-codex | Stable | 0.5.11 | 13 |
+| ha-codex | Stable | 0.5.10 | 47 |
+| ha-codex | Stable | 0.5.9 | 25 |
+| ha-codex | Stable | 0.5.8 | 27 |
+| ha-codex | Stable | 0.5.7 | 45 |
+| ha-codex | Developer | 0.5.6-dev.1 | 5 |
+| ha-codex | Stable | 0.5.6 | 54 |
+| ha-codex | Stable | 0.5.5 | 27 |
+| ha-codex | Developer | 0.5.4-dev.2 | 4 |
+| ha-codex | Developer | 0.5.4-dev.1 | 4 |
+| ha-codex | Stable | 0.5.4 | 51 |
+| ha-codex | Stable | 0.5.3 | 13 |
+| ha-codex | Stable | 0.5.2 | 49 |
+| ha-codex | Stable | 0.5.1 | 18 |
+| ha-codex | Developer | 0.5.0-dev.13 | 4 |
+| ha-codex | Developer | 0.5.0-dev.12 | 5 |
+| ha-codex | Developer | 0.5.0-dev.11 | 4 |
+| ha-codex | Developer | 0.5.0-dev.10 | 4 |
+| ha-codex | Developer | 0.5.0-dev.9 | 4 |
+| ha-codex | Developer | 0.5.0-dev.8 | 4 |
+| ha-codex | Developer | 0.5.0-dev.7 | 4 |
+| ha-codex | Developer | 0.5.0-dev.6 | 4 |
+| ha-codex | Developer | 0.5.0-dev.5 | 4 |
+| ha-codex | Developer | 0.5.0-dev.4 | 4 |
+| ha-codex | Developer | 0.5.0-dev.3 | 4 |
+| ha-codex | Developer | 0.5.0-dev.2 | 4 |
+| ha-codex | Developer | 0.5.0-dev.1 | 4 |
+| ha-codex | Stable | 0.5.0 | 27 |
+| ha-codex | Stable | 0.4.36 | 72 |
+| ha-codex | Stable | 0.4.35 | 53 |
+| ha-codex | Stable | 0.4.34 | 59 |
+| ha-codex | Stable | 0.4.33 | 51 |
+| ha-codex | Stable | 0.4.32 | 40 |
+| ha-codex | Stable | 0.4.31 | 60 |
+| ha-codex | Developer | 0.4.30-dev.2 | 6 |
+| ha-codex | Developer | 0.4.30-dev.1 | 2 |
+| ha-codex | Stable | 0.4.30 | 83 |
+| ha-codex | Stable | 0.4.29 | 7 |
+| ha-codex | Stable | 0.4.28 | 15 |
+| ha-codex | Stable | 0.4.27 | 65 |
+| ha-codex | Stable | 0.4.26 | 64 |
+| ha-codex | Stable | 0.4.25 | 63 |
+| ha-codex | Stable | 0.4.24 | 27 |
+| ha-codex | Stable | 0.4.23 | 26 |
+| ha-codex | Developer | 0.4.10-dev.2 | 7 |
 | amd64-ha-codex | Stable | 0.6.1 | 2 |
 | amd64-ha-codex | Developer | 0.6.0-dev.6 | 2 |
 | amd64-ha-codex | Developer | 0.6.0-dev.5 | 2 |
