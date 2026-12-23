@@ -1,6 +1,6 @@
 name: Codex
 description: "OpenAI Codex in Home Assistant: voice input, direct uploads, native terminal status, optional MCP and visual QA"
-version: "0.6.1"
+version: "0.6.2"
 slug: codex
 url: https://github.com/CaneTLOTW/ha-codex
 image: ghcr.io/canetlotw/ha-codex
