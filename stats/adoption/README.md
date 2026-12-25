@@ -1,14 +1,14 @@
 # HA-Codex adoption statistics
 
-Collected (UTC): 2026-12-24T14:24:13.586214+00:00
+Collected (UTC): 2026-12-25T14:19:24.948282+00:00
 
 **Registry download events, not unique users or installations.** Stable and Developer share packages.
 
 | Package | Total | 7-day change | 30-day change | 90-day change |
 |---|---:|---:|---:|---:|
-| ha-codex | 4,348 | 620 | unavailable | unavailable |
-| amd64-ha-codex | 2,709 | 30 | unavailable | unavailable |
-| aarch64-ha-codex | 1,764 | 30 | unavailable | unavailable |
+| ha-codex | 4,434 | 655 | unavailable | unavailable |
+| amd64-ha-codex | 2,719 | 25 | unavailable | unavailable |
+| aarch64-ha-codex | 1,774 | 25 | unavailable | unavailable |
 
 Architecture packages are shown separately; never sum them with the multiarch package.
 
@@ -16,7 +16,7 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 
 | Package | Channel | Version tags | Downloads |
 |---|---|---|---:|
-| ha-codex | Stable | 0.6.2 | 28 |
+| ha-codex | Stable | 0.6.2 | 59 |
 | ha-codex | Stable | 0.6.1 | 63 |
 | ha-codex | Developer | 0.6.0-dev.6 | 5 |
 | ha-codex | Developer | 0.6.0-dev.5 | 8 |
@@ -66,7 +66,7 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 | ha-codex | Stable | 0.4.25 | 63 |
 | ha-codex | Stable | 0.4.24 | 27 |
 | ha-codex | Developer | 0.4.10-dev.2 | 7 |
-| amd64-ha-codex | Stable | 0.6.2 | 2 |
+| amd64-ha-codex | Stable | 0.6.2 | 3 |
 | amd64-ha-codex | Stable | 0.6.1 | 5 |
 | amd64-ha-codex | Developer | 0.6.0-dev.6 | 2 |
 | amd64-ha-codex | Developer | 0.6.0-dev.5 | 2 |
@@ -116,7 +116,7 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 | amd64-ha-codex | Stable | 0.4.25 | 9 |
 | amd64-ha-codex | Stable | 0.4.24 | 9 |
 | amd64-ha-codex | Developer | 0.4.10-dev.2 | 4 |
-| aarch64-ha-codex | Stable | 0.6.2 | 2 |
+| aarch64-ha-codex | Stable | 0.6.2 | 3 |
 | aarch64-ha-codex | Stable | 0.6.1 | 5 |
 | aarch64-ha-codex | Developer | 0.6.0-dev.6 | 2 |
 | aarch64-ha-codex | Developer | 0.6.0-dev.5 | 2 |
