@@ -1,12 +1,12 @@
 # HA-Codex adoption statistics
 
-Collected (UTC): 2026-12-26T13:44:48.532060+00:00
+Collected (UTC): 2026-12-27T13:59:39.932728+00:00
 
 **Registry download events, not unique users or installations.** Stable and Developer share packages.
 
 | Package | Total | 7-day change | 30-day change | 90-day change |
 |---|---:|---:|---:|---:|
-| ha-codex | 4,446 | 615 | unavailable | unavailable |
+| ha-codex | 4,446 | 570 | unavailable | unavailable |
 | amd64-ha-codex | 2,719 | 25 | unavailable | unavailable |
 | aarch64-ha-codex | 1,774 | 25 | unavailable | unavailable |
 
