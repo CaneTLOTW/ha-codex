@@ -1,14 +1,14 @@
 # HA-Codex adoption statistics
 
-Collected (UTC): 2026-12-27T13:59:39.932728+00:00
+Collected (UTC): 2026-12-28T17:16:28.514501+00:00
 
 **Registry download events, not unique users or installations.** Stable and Developer share packages.
 
 | Package | Total | 7-day change | 30-day change | 90-day change |
 |---|---:|---:|---:|---:|
-| ha-codex | 4,446 | 570 | unavailable | unavailable |
-| amd64-ha-codex | 2,719 | 25 | unavailable | unavailable |
-| aarch64-ha-codex | 1,774 | 25 | unavailable | unavailable |
+| ha-codex | 4,458 | 170 | 1,484 | unavailable |
+| amd64-ha-codex | 2,719 | 25 | 265 | unavailable |
+| aarch64-ha-codex | 1,774 | 25 | 265 | unavailable |
 
 Architecture packages are shown separately; never sum them with the multiarch package.
 
@@ -16,7 +16,7 @@ Architecture packages are shown separately; never sum them with the multiarch pa
 
 | Package | Channel | Version tags | Downloads |
 |---|---|---|---:|
-| ha-codex | Stable | 0.6.2 | 65 |
+| ha-codex | Stable | 0.6.2 | 70 |
 | ha-codex | Stable | 0.6.1 | 63 |
 | ha-codex | Developer | 0.6.0-dev.6 | 5 |
 | ha-codex | Developer | 0.6.0-dev.5 | 8 |
